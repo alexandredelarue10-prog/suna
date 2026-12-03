@@ -1,15 +1,40 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Portfolio de Lexoui</title><meta name="description" content="Les sites et outils créés par Lexoui."><link rel="stylesheet" href="/assets/hub.css"><script defer src="/assets/annonce.js"></script></head>
-<body><div class="wrap"><div class="head"><h1>Portfolio de Lexoui</h1></div>
-<p style="margin:0 0 22px;opacity:.85">Les outils web que je crée pour des communautés de roleplay.</p>
+<title>Portfolio de Lexoui</title><meta name="description" content="Les sites et outils créés par Lexoui."><link rel="stylesheet" href="/assets/hub.css"><script defer src="/assets/annonce.js"></script><script defer src="/assets/fx.js"></script></head>
+<body><div class="wrap"><div class="hero"><h1>Portfolio de Lexoui</h1><p>Les outils web que je crée pour des communautés de roleplay.</p></div>
 <div class="grid" id="grid"><p class="vide">Chargement…</p></div>
 <div class="foot"><a href="/admin">Admin</a></div></div>
 <script>
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// Aperçus 100 % CSS : mini-maquette du site + emblème animé (aucune image)
+const lines='<span class="ln" style="--w:90%"></span><span class="ln" style="--w:64%;--dl:.5s"></span><span class="ln" style="--w:78%;--dl:1s"></span><span class="ln" style="--w:48%;--dl:1.5s"></span>';
+const MOCK={
+  'police-suna':'<div class="mb"><div><span class="ln k"></span><span class="ln" style="--w:70%"></span><span class="ln" style="--w:55%;--dl:.4s"></span></div><div>'+lines+'</div></div>',
+  'dojo-fuinjutsu':'<div class="mb"><div><span class="ln" style="--w:80%"></span><span class="ln" style="--w:60%;--dl:.4s"></span></div><div><span class="ln k"></span><span class="ln" style="--w:84%"></span><span class="ln" style="--w:58%;--dl:.6s"></span></div></div>',
+  'dojo-sensoriel':'<div class="mb"><div><span class="ln k"></span><span class="ln" style="--w:65%"></span></div><div>'+lines+'</div></div>',
+  'album':'<div class="mb" style="grid-template-columns:1fr 1fr 1fr"><span class="ln k" style="height:46px"></span><span class="ln k" style="height:46px;--dl:.5s"></span><span class="ln k" style="height:46px;--dl:1s"></span></div>'
+};
+const EMB={
+  'police-suna':'<div class="e-shield"></div>',
+  'dojo-fuinjutsu':'<div class="e-bar"><i></i><i></i><i></i><i></i></div>',
+  'dojo-sensoriel':'<div class="e-sph"><i></i><i></i><i></i></div>',
+  'album':'<div class="e-fr"><i></i><i></i><i></i></div>'
+};
+const preview=id=>`<div class="pv" aria-hidden="true"><div class="mock"><div class="bar"><b></b><b></b><b></b></div>${MOCK[id]||('<div class="mb"><div><span class="ln k"></span></div><div>'+lines+'</div></div>')}</div><div class="emb">${EMB[id]||'<div class="e-sph"><i></i><i></i><i></i></div>'}</div></div>`;
 fetch('/hub/projets').then(r=>r.json()).then(list=>{
-  document.getElementById('grid').innerHTML=list.length?list.map(p=>`<div class="card"><div class="st" style="${p.ferme?'color:#e08a8a':''}">● ${p.ferme?'Fermé temporairement':esc(p.statut)}${p.protege?' · 🔒 Accès par mot de passe':''}</div><h2>${esc(p.nom)}</h2><p>${esc(p.description)}</p>
+  const g=document.getElementById('grid');
+  g.innerHTML=list.length?list.map((p,i)=>`<div class="card${p.ferme?' ferme':''}" data-id="${esc(p.id)}" data-url="${p.ferme?'':esc(p.url)}" style="--i:${i}">${preview(p.id)}<div class="stat${p.ferme?' off':''}">${p.ferme?'Fermé temporairement':esc(p.statut)}${p.protege?' · 🔒 Accès par mot de passe':''}</div><h2>${esc(p.nom)}</h2><p>${esc(p.description)}</p>
   <div class="tags">${(p.tags||[]).map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div>
   ${p.ferme?'<span class="btn ghost" style="opacity:.6;cursor:default">Fermé</span>':`<a class="btn" href="${esc(p.url)}">Ouvrir</a>`}</div>`).join(''):'<p class="vide">Bientôt des projets ici.</p>';
+  const fine=matchMedia('(hover:hover) and (pointer:fine)').matches&&!matchMedia('(prefers-reduced-motion:reduce)').matches;
+  g.querySelectorAll('.card').forEach(c=>{
+    if(c.dataset.url)c.style.cursor='pointer';
+    c.addEventListener('click',e=>{if(c.dataset.url&&!e.target.closest('a'))location.href=c.dataset.url});
+    if(!fine)return;
+    c.addEventListener('pointermove',e=>{const r=c.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;
+      c.style.setProperty('--mx',(x*100)+'%');c.style.setProperty('--my',(y*100)+'%');
+      c.style.transform=`perspective(900px) rotateX(${((.5-y)*6).toFixed(2)}deg) rotateY(${((x-.5)*8).toFixed(2)}deg) translateY(-4px)`});
+    c.addEventListener('pointerleave',()=>{c.style.transform=''});
+  });
 }).catch(()=>{document.getElementById('grid').innerHTML='<p class="vide">Impossible de charger les projets.</p>'});
 </script></body></html>
