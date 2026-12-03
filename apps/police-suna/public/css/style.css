@@ -713,3 +713,98 @@ section > h2 { font-size: 1.4rem; margin-bottom: 20px; }
   * { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
   html { scroll-behavior: auto; }
 }
+
+/* ============================================================
+   REFONTE 2026 — couche de finition commune aux 31 pages.
+   CSS uniquement : aucun balisage ni JS modifié.
+   Animations : ponctuelles (entrée, survol) ; le sable en continu
+   n'existe que sur accueil / connexion / inscription (fx.js).
+   ============================================================ */
+:root {
+  --radius: 10px;
+  --shadow-card: 0 4px 18px rgba(8,6,3,0.32);
+  --shadow-lift: 0 14px 40px rgba(8,6,3,0.5);
+  --ease: cubic-bezier(.22,.8,.3,1);
+}
+@keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes pop { from { opacity: 0; transform: translateY(10px) scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes drift { 0% { transform: translate3d(0,-6vh,0); } 100% { transform: translate3d(var(--dx,40px),108vh,0); } }
+@keyframes sceau-glow { 0%,100% { box-shadow: inset 0 0 6px rgba(0,0,0,.4), 0 0 14px rgba(184,100,46,.35); } 50% { box-shadow: inset 0 0 6px rgba(0,0,0,.4), 0 0 28px rgba(203,168,76,.6); } }
+
+body {
+  background:
+    radial-gradient(900px 520px at 8% -6%, rgba(184,100,46,0.16), transparent 60%),
+    radial-gradient(800px 600px at 105% 105%, rgba(62,92,107,0.18), transparent 60%),
+    linear-gradient(180deg, var(--nuit-900) 0%, var(--nuit-800) 100%);
+  background-attachment: fixed;
+  -webkit-font-smoothing: antialiased;
+}
+html { scrollbar-color: #5a4a2c var(--nuit-900); scrollbar-width: thin; }
+
+/* Navigation */
+.navbar {
+  background: rgba(23,21,15,0.84);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(203,168,76,0.3);
+  box-shadow: 0 1px 0 rgba(184,100,46,0.55), 0 10px 30px rgba(0,0,0,0.35);
+}
+.brand { text-shadow: 0 0 18px rgba(203,168,76,0.35); }
+.sceau { animation: sceau-glow 4.5s ease-in-out infinite; }
+.nav-group a { transition: padding-left .2s var(--ease), color .2s, background .2s; }
+.nav-dropdown { transition: max-height .4s var(--ease); }
+
+/* Boutons */
+.btn { border-radius: 8px; transition: transform .2s var(--ease), background .2s, border-color .2s, box-shadow .25s, filter .2s; }
+.btn:hover { transform: translateY(-1px); }
+.btn:active { transform: translateY(1px); }
+.btn-primary { box-shadow: 0 2px 0 rgba(0,0,0,.25); }
+.btn-primary:hover { box-shadow: 0 8px 22px rgba(184,100,46,.42); filter: brightness(1.08); }
+.btn-danger:hover { box-shadow: 0 8px 22px rgba(122,46,46,.5); }
+.btn:disabled:hover { transform: none; box-shadow: none; }
+
+/* Cartes et dossiers */
+.card { border-radius: 14px; background: linear-gradient(180deg, rgba(246,239,220,.07), rgba(246,239,220,.025)); transition: border-color .3s, box-shadow .3s, transform .3s var(--ease); }
+.card:hover { border-color: rgba(203,168,76,.34); box-shadow: var(--shadow-card), 0 0 28px rgba(203,168,76,.07); }
+a.card:hover { transform: translateY(-3px); text-decoration: none; }
+.doc-card { border-radius: 12px; }
+.dossier { border-radius: 10px; transition: transform .3s var(--ease), box-shadow .3s; }
+.badge, .grade-chip { box-shadow: 0 0 10px rgba(0,0,0,.18); }
+.stat-box { border-radius: 12px; transition: transform .3s var(--ease), border-color .3s, box-shadow .3s; }
+.stat-box:hover { transform: translateY(-3px); box-shadow: 0 10px 28px rgba(0,0,0,.35); }
+.stat-box .n { text-shadow: 0 0 22px rgba(203,168,76,.35); }
+
+/* Formulaires */
+.field input, .field select, .field textarea { border-radius: 8px; transition: border-color .2s, box-shadow .2s; }
+.field input:focus, .field select:focus, .field textarea:focus { box-shadow: 0 0 0 3px rgba(184,100,46,.28); }
+
+/* Tableaux */
+.table-wrap { border-radius: 12px; }
+tr td { transition: background .2s; }
+
+/* Alertes, toasts, modales */
+.alert { border-radius: 10px; }
+.toast { border-radius: 10px; animation: toast-in .35s var(--ease); }
+.modal-backdrop { -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); }
+.modal-backdrop.open .modal { animation: pop .35s var(--ease) both; }
+.modal { border-radius: 14px; }
+
+/* Accueil : titre, sceau, statistiques */
+.hero h1 { background: linear-gradient(100deg, var(--papier) 30%, var(--sable-200) 65%, var(--or-300)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.bar-fill { transform-origin: left; animation: grow .9s var(--ease) both; }
+.bar-track { box-shadow: inset 0 1px 3px rgba(0,0,0,.4); }
+
+/* Entrée de page (une seule fois, sur les blocs de premier niveau) */
+.page-body > .wrap > * { animation: rise .5s var(--ease) both; }
+.page-body > .wrap > *:nth-child(2) { animation-delay: .06s; }
+.page-body > .wrap > *:nth-child(3) { animation-delay: .12s; }
+.page-body > .wrap > *:nth-child(4) { animation-delay: .18s; }
+.hero > * { animation: rise .7s var(--ease) both; }
+.hero > *:nth-child(2) { animation-delay: .1s; } .hero > *:nth-child(3) { animation-delay: .2s; } .hero > *:nth-child(4) { animation-delay: .3s; }
+
+/* Sable en continu : accueil, connexion, inscription uniquement (créé par /assets/fx.js) */
+.sand { position: fixed; inset: 0; pointer-events: none; z-index: -1; overflow: hidden; }
+.grain { position: absolute; top: 0; border-radius: 50%; background: var(--sable-200); will-change: transform; animation: drift var(--t,26s) linear infinite; animation-delay: var(--d,0s); }
+
+@media (max-width: 640px) { .grain:nth-child(n+12) { display: none; } .card:hover, a.card:hover, .stat-box:hover { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .sand { display: none; } .sceau { animation: none; } }
