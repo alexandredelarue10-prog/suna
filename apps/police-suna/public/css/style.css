@@ -808,3 +808,63 @@ tr td { transition: background .2s; }
 
 @media (max-width: 640px) { .grain:nth-child(n+12) { display: none; } .card:hover, a.card:hover, .stat-box:hover { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .sand { display: none; } .sceau { animation: none; } }
+
+/* ============================================================
+   REFONTE 2026 — finitions par page (toujours CSS seul).
+   Accueil · connexion/inscription · tableau de bord · dossiers ·
+   organigramme · statistiques · tableaux · pied de page.
+   ============================================================ */
+@keyframes shimmer { 0% { background-position: -160% 0; } 100% { background-position: 260% 0; } }
+@keyframes badge-ping { 0%,100% { box-shadow: 0 0 0 0 rgba(122,46,46,.55); } 60% { box-shadow: 0 0 0 7px rgba(122,46,46,0); } }
+
+/* Navigation : titres de groupes et pastille de notifications */
+.nav-group-title { position: relative; padding-bottom: 8px; }
+.nav-group-title::after { content: ''; position: absolute; left: 0; bottom: 0; width: 28px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, var(--argile-500), var(--or-300)); }
+.nav-badge-count { animation: badge-ping 2.2s ease-out infinite; }
+.nav-search-form input { border-radius: 999px; }
+
+/* Accueil : halo derrière le sceau, dune à l'horizon, titres de section */
+.hero { position: relative; overflow: hidden; border-bottom: 0; }
+.hero > .wrap { position: relative; z-index: 1; }
+.hero::before { content: ''; position: absolute; left: 50%; top: 40px; width: 520px; height: 520px; transform: translateX(-50%); border-radius: 50%; background: radial-gradient(circle, rgba(203,168,76,.16), rgba(184,100,46,.07) 45%, transparent 70%); pointer-events: none; }
+.hero::after { content: ''; position: absolute; left: -5%; right: -5%; bottom: 0; height: 70px; pointer-events: none; background: linear-gradient(180deg, transparent, rgba(184,100,46,.12)); clip-path: polygon(0 62%, 14% 40%, 30% 58%, 48% 30%, 66% 56%, 82% 36%, 100% 58%, 100% 100%, 0 100%); }
+.hero .sceau { box-shadow: inset 0 0 8px rgba(0,0,0,.45), 0 0 0 6px rgba(203,168,76,.10), 0 0 0 14px rgba(203,168,76,.05); }
+.hero .tagline { display: inline-flex; align-items: center; gap: 10px; }
+.hero .tagline::before, .hero .tagline::after { content: ''; width: 28px; height: 1px; background: linear-gradient(90deg, transparent, var(--or-400)); }
+.hero .tagline::after { transform: scaleX(-1); }
+.section-head h2, section > .wrap > h2 { position: relative; padding-left: 14px; }
+.section-head h2::before, section > .wrap > h2::before { content: ''; position: absolute; left: 0; top: 12%; bottom: 12%; width: 4px; border-radius: 3px; background: linear-gradient(180deg, var(--or-300), var(--argile-500)); }
+.actu-card { position: relative; overflow: hidden; }
+.actu-card::after { content: ''; position: absolute; left: 0; top: 0; width: 100%; height: 3px; background: linear-gradient(90deg, var(--argile-500), var(--or-300) 60%, transparent); opacity: .8; }
+
+/* Connexion / inscription : carte papier, ruban et sceau en relief */
+.center-page .doc-card { border-radius: 14px; border-top-width: 0; box-shadow: var(--shadow-lift), 0 0 0 1px rgba(203,168,76,.25); animation: pop .6s var(--ease) both; }
+.center-page .doc-card::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 6px; border-radius: 14px 14px 0 0; background: linear-gradient(90deg, var(--argile-600), var(--or-400), var(--argile-600)); }
+.center-page .doc-card .sceau { box-shadow: inset 0 0 6px rgba(0,0,0,.4), 0 6px 18px rgba(124,63,24,.45); }
+.doc-card .field input, .doc-card .field select, .doc-card .field textarea { background: #fffdf6; }
+
+/* Dossiers (casiers, plaintes, enquêtes) : pochette plus nette */
+.dossier { border-radius: 2px 12px 12px 12px; }
+.dossier:hover { box-shadow: var(--shadow-lift), 0 0 0 1px rgba(184,100,46,.35); }
+.infraction-groupe { border-radius: 12px; }
+
+/* Organigramme / grades */
+.rank-band { border-radius: 12px; background: linear-gradient(90deg, rgba(246,239,220,.06), rgba(0,0,0,.18)); transition: transform .3s var(--ease), background .3s; }
+.rank-band:hover { transform: translateX(4px); background: linear-gradient(90deg, rgba(203,168,76,.12), rgba(0,0,0,.18)); }
+.member-chip { transition: background .2s, border-color .2s, transform .2s var(--ease); }
+.member-chip:hover { background: rgba(203,168,76,.16); border-color: var(--or-400); transform: translateY(-1px); }
+
+/* Statistiques : barres avec reflet */
+.bar-fill { background: linear-gradient(90deg, var(--argile-700), var(--argile-500), var(--or-400)); background-size: 220% 100%; border-radius: 999px; animation: grow .9s var(--ease) both, shimmer 5s linear 1s infinite; }
+
+/* Tableaux : lignes alternées discrètes, en-tête marqué */
+tbody tr:nth-child(even) td { background: rgba(246,239,220,.022); }
+tbody tr:hover td { background: rgba(184,100,46,.08); }
+th { background: rgba(0,0,0,.28); border-bottom: 1px solid rgba(203,168,76,.3); }
+
+/* Pied de page */
+.site-footer { position: relative; border-top: 0; }
+.site-footer::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: linear-gradient(90deg, transparent, rgba(203,168,76,.5), transparent); }
+
+@media (max-width: 640px) { .hero::before { width: 320px; height: 320px; top: 20px; } .rank-band:hover { transform: none; } .hero .tagline::before, .hero .tagline::after { width: 16px; } }
+@media (prefers-reduced-motion: reduce) { .bar-fill, .nav-badge-count { animation: none; } }
