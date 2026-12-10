@@ -12,12 +12,14 @@ const MOCK={
   'police-suna':'<div class="mb"><div><span class="ln k"></span><span class="ln" style="--w:70%"></span><span class="ln" style="--w:55%;--dl:.4s"></span></div><div>'+lines+'</div></div>',
   'dojo-fuinjutsu':'<div class="mb"><div><span class="ln" style="--w:80%"></span><span class="ln" style="--w:60%;--dl:.4s"></span></div><div><span class="ln k"></span><span class="ln" style="--w:84%"></span><span class="ln" style="--w:58%;--dl:.6s"></span></div></div>',
   'dojo-sensoriel':'<div class="mb"><div><span class="ln k"></span><span class="ln" style="--w:65%"></span></div><div>'+lines+'</div></div>',
+  'examens':'<div class="mb"><div><span class="ln k"></span></div><div><span class="ln" style="--w:88%"></span><span class="ln k" style="height:12px;--w:70%;--dl:.4s"></span><span class="ln k" style="height:12px;--w:56%;--dl:.8s"></span><span class="ln k" style="height:12px;--w:64%;--dl:1.2s"></span></div></div>',
   'album':'<div class="mb" style="grid-template-columns:1fr 1fr 1fr"><span class="ln k" style="height:46px"></span><span class="ln k" style="height:46px;--dl:.5s"></span><span class="ln k" style="height:46px;--dl:1s"></span></div>'
 };
 const EMB={
   'police-suna':'<div class="e-shield"></div>',
   'dojo-fuinjutsu':'<div class="e-bar"><i></i><i></i><i></i><i></i></div>',
   'dojo-sensoriel':'<div class="e-sph"><i></i><i></i><i></i></div>',
+  'examens':'<div class="e-ex"><i></i><i></i><i></i><b>✓</b></div>',
   'album':'<div class="e-fr"><i></i><i></i><i></i></div>'
 };
 const preview=id=>`<div class="pv" aria-hidden="true"><div class="mock"><div class="bar"><b></b><b></b><b></b></div>${MOCK[id]||('<div class="mb"><div><span class="ln k"></span></div><div>'+lines+'</div></div>')}</div><div class="emb">${EMB[id]||'<div class="e-sph"><i></i><i></i><i></i></div>'}</div></div>`;

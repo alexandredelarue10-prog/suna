@@ -88,6 +88,10 @@ tr{transition:background .2s}tbody tr:hover,tr:hover td{background:#ffffff05}
 .e-sph i{position:absolute;inset:0;border-radius:50%;border:2px solid var(--ac);animation:ping 3.2s ease-out infinite}
 .e-sph i:nth-child(2){animation-delay:1.05s}.e-sph i:nth-child(3){animation-delay:2.1s}
 .e-sph::after{content:'';position:absolute;inset:25px;border-radius:50%;background:var(--ac);box-shadow:0 0 18px var(--ac)}
+.e-ex{position:relative;width:46px;height:58px;border-radius:5px;background:#f3ecd8;box-shadow:0 0 0 2px color-mix(in srgb,var(--ac) 70%,#000)}
+.e-ex i{position:absolute;left:8px;right:8px;height:4px;border-radius:2px;background:#3a3020;opacity:.55}.e-ex i:nth-child(1){top:11px}.e-ex i:nth-child(2){top:20px;right:16px}.e-ex i:nth-child(3){top:29px}
+.e-ex b{position:absolute;right:-8px;bottom:-8px;width:26px;height:26px;border-radius:50%;background:var(--ac);color:#10200a;font:700 17px/26px system-ui;text-align:center;animation:pulse 2.4s infinite}
+.card:hover .e-ex{transform:rotate(-4deg)}.e-ex{transition:transform .4s var(--ease)}
 .e-fr{position:relative;width:64px;height:56px}
 .e-fr i{position:absolute;width:34px;height:26px;border-radius:3px;border:2px solid #f3ecd8;background:linear-gradient(135deg,color-mix(in srgb,var(--ac) 60%,#fff),#3a3020)}
 .e-fr i:nth-child(1){left:0;top:4px;transform:rotate(-9deg)}.e-fr i:nth-child(2){right:0;top:0;transform:rotate(6deg)}.e-fr i:nth-child(3){left:14px;bottom:0;transform:rotate(-2deg)}
@@ -97,6 +101,7 @@ tr{transition:background .2s}tbody tr:hover,tr:hover td{background:#ffffff05}
 .card[data-id=police-suna]{--ac:#D0873F}
 .card[data-id=dojo-fuinjutsu]{--ac:#9a62d6}
 .card[data-id=dojo-sensoriel]{--ac:#6fc3df}
+.card[data-id=examens]{--ac:#8fbf6a}
 .card[data-id=album]{--ac:#CBA84C}
 .card[data-id=dojo-fuinjutsu] .pv::after{content:'';position:absolute;left:0;right:0;bottom:0;height:3px;background:linear-gradient(90deg,#5fbf72 0 25%,#4a8fd8 0 50%,#8e55c9 0 75%,#c0392b 0)}
 /* Mobile et accessibilité : animations allégées */

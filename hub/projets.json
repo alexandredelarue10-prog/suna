@@ -40,6 +40,20 @@
     "public": true
   },
   {
+    "id": "examens",
+    "nom": "Examens de Suna",
+    "description": "Site d'examens : les examinateurs créent des questionnaires façon formulaire, les envoient directement aux candidats (lien personnel + message Discord), corrigent les copies et rendent les résultats.",
+    "tags": [
+      "Node.js",
+      "Express",
+      "PostgreSQL",
+      "Discord"
+    ],
+    "statut": "En ligne",
+    "url": "/examens/",
+    "public": true
+  },
+  {
     "id": "album",
     "nom": "Album photo",
     "description": "Mon album photo : des photos avec le texte de mon choix sous chaque image.",

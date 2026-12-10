@@ -8,6 +8,7 @@ const pool = require('./apps/police-suna/src/config/db');
 const police = require('./apps/police-suna');
 const dojo = require('./apps/dojo-fuinjutsu');
 const senso = require('./apps/dojo-sensoriel');
+const examens = require('./apps/examens');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -17,7 +18,7 @@ app.set('trust proxy', 1);
 app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
 
 // ---------- Réglages admin (en mémoire, persistés en base) ----------
-const SITES = ['police-suna', 'dojo-fuinjutsu', 'dojo-sensoriel', 'album']; // sites hébergés ici, verrouillables séparément
+const SITES = ['police-suna', 'dojo-fuinjutsu', 'dojo-sensoriel', 'examens', 'album']; // sites hébergés ici, verrouillables séparément
 const reglages = { locks: {}, annonce: { actif: false, texte: '' }, album: { titre: 'Album photo', description: '', bas: '', format: '4/3', ajustement: 'cover' }, album_acces: { actif: false, hash: '', v: 1, message: '' }, album_gestion: { hash: '', v: 1 } };
 async function chargerReglages() {
   await pool.query('CREATE TABLE IF NOT EXISTS hub_settings (cle TEXT PRIMARY KEY, valeur JSONB NOT NULL)');
@@ -92,6 +93,10 @@ app.use('/album', verrou('album'));
 // Dojo des ninja sensoriels (détection de chakra)
 app.get(/^\/dojo-sensoriel$/, (req, res) => res.redirect('/dojo-sensoriel/'));
 app.use('/dojo-sensoriel', verrou('dojo-sensoriel'), (req, res, next) => { req.hubAdmin = isHub(req); next(); }, senso.app);
+
+// Examens de Suna : questionnaires, envoi direct aux candidats, correction (l'admin du hub y agit comme responsable)
+app.get(/^\/examens$/, (req, res) => res.redirect('/examens/'));
+app.use('/examens', verrou('examens'), (req, res, next) => { req.hubAdmin = isHub(req); next(); }, examens.app);
 
 // ---------- Hub ----------
 app.use((req, res, next) => {
@@ -332,5 +337,6 @@ police.init()
   .then(chargerReglages)
   .then(dojo.init)
   .then(senso.init)
+  .then(examens.init)
   .then(() => app.listen(PORT, () => console.log(`[server] Hub + police-suna en ligne sur le port ${PORT}`)))
   .catch((err) => { console.error('[server] Échec du démarrage :', err); process.exit(1); });
