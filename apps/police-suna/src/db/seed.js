@@ -307,6 +307,12 @@ async function run() {
       description: "Le pôle judiciaire regroupe les avocats, procureurs et juges du village. Il traite les affaires judiciaires (audiences, jugements, verdicts) en lien avec les casiers et plaintes déjà enregistrés par la police.",
       couleur: '#33495A',
     },
+    {
+      nom: 'Instruction',
+      resume: 'Examens, évaluations et suivi des candidats',
+      description: "Le pôle instruction conçoit et fait passer les examens de la police. Les examinateurs créent les questionnaires, les envoient directement aux candidats, corrigent les copies et leur rendent leur résultat.",
+      couleur: '#5C7A3F',
+    },
   ];
   for (const p of poles) {
     await pool.query(
