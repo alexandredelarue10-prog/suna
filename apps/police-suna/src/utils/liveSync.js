@@ -49,7 +49,6 @@ const ACTION_DOMAINS = {
   enquete_ouverte: 'enquetes',
   escorte_creee: 'securite', incident_signale: 'securite',
   credits_modifies: 'settings',
-  examen_cree: 'examens', examen_modifie: 'examens', examen_supprime: 'examens', examen_envoye: 'examens', copie_soumise: 'examens', copie_corrigee: 'examens', resultat_rendu: 'examens', copie_modifiee: 'examens',
   affaire_ouverte: 'judiciaire', role_judiciaire_cree: 'judiciaire', role_judiciaire_edite: 'judiciaire', role_judiciaire_supprime: 'judiciaire',
 };
 

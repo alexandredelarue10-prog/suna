@@ -58,9 +58,6 @@ function buildNavbar(activeKey) {
     if (CURRENT_USER.poles.includes('Judiciaire')) {
       poleLinks += linkHtml('judiciaire.html', 'Judiciaire', 'judiciaire');
     }
-    if (CURRENT_USER.poles.includes('Instruction')) {
-      poleLinks += linkHtml('examens.html', 'Instruction', 'examens');
-    }
   }
 
   // --- Groupe 3 : Administration (selon permissions) ---
