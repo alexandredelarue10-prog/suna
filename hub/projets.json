@@ -42,12 +42,11 @@
   {
     "id": "examens",
     "nom": "Examens de Suna",
-    "description": "Site d'examens : les examinateurs créent des questionnaires façon formulaire, les envoient directement aux candidats (lien personnel + message Discord), corrigent les copies et rendent les résultats.",
+    "description": "Site d'examens : les examinateurs créent des questionnaires façon formulaire et diffusent un seul lien à tous les candidats ; copies corrigées (ou résultat immédiat pour les QCM), statistiques, export CSV.",
     "tags": [
       "Node.js",
       "Express",
-      "PostgreSQL",
-      "Discord"
+      "PostgreSQL"
     ],
     "statut": "En ligne",
     "url": "/examens/",

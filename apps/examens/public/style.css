@@ -55,3 +55,13 @@ fieldset.qq legend{padding:0 6px;font-weight:600}fieldset.qq .pts{font-weight:40
 .emb{width:54px;height:54px;margin:0 auto 10px;border-radius:50%;background:radial-gradient(circle,#10200a 0 38%,transparent 39%),conic-gradient(var(--or),#4b8a35,var(--or));box-shadow:0 0 24px #8fbf6a55}
 @media (max-width:640px){main{padding-top:16px}.bar{border-radius:0}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+/* Ajouts : toasts, cases, statistiques */
+#toast{position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:#eee8d3;color:#10200a;padding:11px 18px;border-radius:10px;z-index:99;max-width:92vw;box-shadow:0 8px 30px #000a;font-weight:500;animation:pop .3s var(--ease) both}
+#toast.err{background:#e9b0a6;color:#3a0f08}#toast[hidden]{display:none}
+label.chk{display:flex;gap:10px;align-items:flex-start;color:var(--txt);font-size:14px;margin:8px 0;cursor:pointer}label.chk input{margin-top:1px}
+form[hidden]{display:none}
+.histo{display:flex;gap:6px;align-items:flex-end;height:150px;padding-top:18px}.histo .col{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px}
+.histo .col i{display:block;width:100%;min-height:2px;border-radius:4px 4px 0 0;background:linear-gradient(180deg,var(--or),#4b8a35)}.histo .n{font-size:12px;color:var(--txt);min-height:16px}.histo .l{font-size:11px;color:var(--mut)}
+details{margin-top:14px}summary{cursor:pointer;color:var(--or);font-size:14px}
+.code{font-family:Oswald,sans-serif;font-size:34px;letter-spacing:.2em;color:var(--or);text-align:center;margin:8px 0}
+.attendu{margin-top:8px;color:#9bc27a;font-size:14px}.expl{margin-top:4px;color:var(--mut);font-size:13px;font-style:italic}

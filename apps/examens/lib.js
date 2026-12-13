@@ -7,7 +7,12 @@ const MENTIONS = ['Admis', 'Ajourné', 'Sans mention'];
 
 const texte = (v, max) => String(v ?? '').trim().slice(0, max);
 const nouveauId = () => 'q' + crypto.randomBytes(4).toString('hex');
-const genToken = () => crypto.randomBytes(24).toString('hex'); // 48 caractères hexadécimaux
+const genToken = () => crypto.randomBytes(24).toString('hex'); // 48 caractères hexadécimaux : lien personnel d'une copie
+const tirer = (alphabet, n) => Array.from(crypto.randomBytes(n), (b) => alphabet[b % alphabet.length]).join('');
+const genSlug = () => tirer('abcdefghjkmnpqrstuvwxyz23456789', 10); // lien public d'un examen
+const genCode = () => tirer('ABCDEFGHJKLMNPQRSTUVWXYZ23456789', 6); // code personnel du candidat (sans caractères ambigus)
+// Cellule CSV sûre pour Excel : neutralise les formules (=, +, -, @) et échappe les guillemets.
+const csv = (v) => { let t = String(v ?? '').replace(/\r?\n/g, ' '); if (/^[=+\-@\t]/.test(t)) t = "'" + t; return /[";]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
 const somme = (a) => a.reduce((x, y) => x + (Number(y) || 0), 0);
 const totalPoints = (qs) => somme(qs.map((q) => q.points));
 const dateFr = (d) => new Date(d).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'long', timeStyle: 'short' });
@@ -29,7 +34,7 @@ function nettoyerQuestions(brut) {
     let id = typeof q.id === 'string' && /^q[0-9a-f]{8}$/.test(q.id) ? q.id : nouveauId();
     while (vus.has(id)) id = nouveauId();
     vus.add(id);
-    const item = { id, type: q.type, enonce, points: Math.round(pts * 2) / 2, obligatoire: !!q.obligatoire, options: [], bonnes: [] };
+    const item = { id, type: q.type, enonce, points: Math.round(pts * 2) / 2, obligatoire: !!q.obligatoire, explication: texte(q.explication, 500), options: [], bonnes: [] };
     if (CHOIX.includes(q.type)) {
       const options = Array.isArray(q.options) ? q.options.map((o) => texte(o, 300)) : [];
       if (options.length < 2 || options.length > 12 || options.some((o) => !o)) return { error: `${n} : 2 à 12 options, aucune vide.` };
@@ -112,4 +117,4 @@ function questionsPubliques(copie) {
   });
 }
 
-module.exports = { TYPES, CHOIX, MENTIONS, texte, genToken, somme, totalPoints, dateFr, nettoyerQuestions, noteAuto, nettoyerReponses, texteReponse, questionsPubliques };
+module.exports = { genSlug, genCode, csv, TYPES, CHOIX, MENTIONS, texte, genToken, somme, totalPoints, dateFr, nettoyerQuestions, noteAuto, nettoyerReponses, texteReponse, questionsPubliques };
