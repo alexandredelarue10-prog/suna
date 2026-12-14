@@ -19,7 +19,7 @@ function toast(msg, err) {
 }
 const run = async (fn) => { try { await fn(); } catch (e) { toast(e.message, true); } };
 const opts = (list, sel) => list.map(([v, l]) => `<option value="${v}" ${String(v) === String(sel) ? 'selected' : ''}>${esc(l)}</option>`).join('');
-const resp = () => moi && moi.role === 'responsable';
+const can = (p) => !!(moi && moi.perms && moi.perms[p]);
 const copier = (t) => navigator.clipboard.writeText(t).then(() => toast('Lien copié.'), () => toast('Copie impossible : sélectionne le lien à la main.', true));
 function statutInfo(c) {
   if (c.statut === 'corrige') return c.resultat_rendu ? ['Rendu', '#8fbf6a'] : ['Corrigé', '#a3a88c'];
@@ -38,14 +38,21 @@ function authView() {
     <form id="fc" style="text-align:left"><label for="u">Identifiant</label><input id="u" autocomplete="username"><label for="p">Mot de passe</label><input id="p" type="password" autocomplete="current-password"></form>
     <form id="fi" style="text-align:left" hidden><label for="iu">Identifiant</label><input id="iu" autocomplete="username"><label for="in">Nom RP</label><input id="in"><label for="ip">Mot de passe (8 caractères min.)</label><input id="ip" type="password" autocomplete="new-password"></form>
     <div class="err" id="er" role="alert"></div><button class="btn" data-act="valider" style="width:100%">Valider</button>
-    <p class="mut" style="margin-top:12px">Un responsable doit valider ton inscription avant ta première connexion.</p></div>`;
+    <p class="mut" style="margin-top:12px">Un co-gérant, gérant ou dirigeant de l’Instruction doit valider ton inscription et t’attribuer ton grade.</p></div>`;
 }
 
 /* ---------- Vues ---------- */
 const VUES = {
   async accueil() {
+    if (!can('examens')) {
+      const [st, l] = await Promise.all([api('stats'), api('cours')]);
+      return `<h1>Bonjour, ${esc(moi.nom_rp)}</h1><p class="mut">${esc(moi.grade)}</p>
+        <div class="stats"><div class="card"><div class="stat">${st.cours}</div><div class="mut">Cours enregistrés</div></div><div class="card"><div class="stat">${l.filter((c) => c.modifiable).length}</div><div class="mut">Mes cours</div></div></div>
+        <div class="row" style="margin-bottom:14px"><a class="btn" href="#/cours/new">+ Nouveau cours</a><a class="btn ghost" href="#/cours">Tous les cours</a></div>
+        <h2>Derniers cours</h2>${l.slice(0, 8).map((c) => `<a class="card cours-card" href="#/cours/${c.id}"><h3>${esc(c.titre)}</h3><p class="mut" style="margin:0">${c.categorie ? esc(c.categorie) + ' · ' : ''}${c.date_cours ? dateCourte(c.date_cours) + ' · ' : ''}${esc(c.instructeur_nom || '')}</p></a>`).join('') || '<p class="mut">Aucun cours pour le moment.</p>'}`;
+    }
     const [st, cp] = await Promise.all([api('stats'), api('copies?statut=soumis')]);
-    return `<h1>Bonjour, ${esc(moi.nom_rp)}</h1>
+    return `<h1>Bonjour, ${esc(moi.nom_rp)}</h1><p class="mut">${esc(moi.grade)}</p>
       <div class="stats"><div class="card"><div class="stat">${st.a_corriger}</div><div class="mut">À corriger</div></div><div class="card"><div class="stat">${st.en_cours}</div><div class="mut">En cours de passage</div></div>
       <div class="card"><div class="stat">${st.corrigees}</div><div class="mut">Corrigées</div></div><div class="card"><div class="stat">${st.ouverts}</div><div class="mut">Examens ouverts</div></div><div class="card"><div class="stat">${st.cours}</div><div class="mut">Cours</div></div></div>
       <div class="row" style="margin-bottom:14px"><a class="btn" href="#/editeur">+ Nouvel examen</a><a class="btn ghost" href="#/examens">Examens</a><a class="btn ghost" href="#/cours/new">+ Nouveau cours</a></div>
@@ -60,7 +67,7 @@ const VUES = {
         <p class="mut">${e.nb_questions} question(s) · ${e.total_points} pts · ${e.duree_min ? e.duree_min + ' min' : 'sans limite'} · seuil ${e.seuil} % · ${e.nb_copies} copie(s)${e.date_limite ? '<br>Date limite : ' + fmt(e.date_limite) : ''}<br>Par ${esc(e.cree_par_nom || '—')}</p>
         <label>Lien à diffuser à tous les candidats</label><input readonly value="${esc(e.lien)}" aria-label="Lien public" onfocus="this.select()" style="margin-bottom:6px"><div class="row" style="margin-bottom:12px"><button class="btn sm" data-act="copierlien" data-l="${esc(e.lien)}">Copier le lien</button><button class="btn sm ghost" data-act="partager" data-l="${esc(e.lien)}" data-t="${esc(e.titre)}">Partager</button></div>
         <div class="row"><button class="btn sm ${e.ouvert ? 'ghost' : ''}" data-act="ouvrir" data-id="${e.id}" data-o="${e.ouvert ? 0 : 1}">${e.ouvert ? 'Fermer l’accès' : 'Ouvrir l’accès'}</button><a class="btn sm ghost" href="#/editeur/${e.id}">Modifier</a>
-        <a class="btn sm ghost" href="#/copies?examen=${e.id}">Copies</a><a class="btn sm ghost" href="#/stats/${e.id}">Statistiques</a><button class="btn sm ghost" data-act="dupliquer" data-id="${e.id}">Dupliquer</button><button class="btn sm red" data-act="suppExamen" data-id="${e.id}">Supprimer</button></div></div>`).join('') || '<p class="mut">Aucun examen. Crée le premier avec « + Nouvel examen ».</p>'}</div>`;
+        <a class="btn sm ghost" href="#/copies?examen=${e.id}">Copies</a><a class="btn sm ghost" href="#/stats/${e.id}">Statistiques</a><button class="btn sm ghost" data-act="dupliquer" data-id="${e.id}">Dupliquer</button>${e.modifiable ? `<button class="btn sm red" data-act="suppExamen" data-id="${e.id}">Supprimer</button>` : ''}</div></div>`).join('') || '<p class="mut">Aucun examen. Crée le premier avec « + Nouvel examen ».</p>'}</div>`;
   },
   async copies(a, q) {
     const f = q.get('f') || '', examen = q.get('examen') || '';
@@ -130,18 +137,19 @@ const VUES = {
   async comptes() {
     const l = await api('comptes');
     const ST = { en_attente: ['En attente', '#e0b84c'], actif: ['Actif', '#8fbf6a'], refuse: ['Refusé', '#d4503c'], suspendu: ['Suspendu', '#a3a88c'] };
-    return `<h1>Comptes des examinateurs</h1><div class="tw"><table><thead><tr><th>Compte</th><th>Rôle</th><th>Statut</th><th>Dernière connexion</th><th></th></tr></thead><tbody>${l.map((m) => `<tr><td><b>${esc(m.nom_rp)}</b><div class="mut">@${esc(m.username)}</div></td>
-      <td>${m.role === 'responsable' ? 'Responsable' : 'Examinateur'}</td><td><span class="pill" style="--c:${ST[m.statut][1]}">${ST[m.statut][0]}</span></td><td class="mut">${m.derniere_connexion ? fmt(m.derniere_connexion) : '—'}</td>
-      <td><div class="row">${m.statut !== 'actif' ? `<button class="btn sm" data-act="compte" data-id="${m.id}" data-s="actif">Valider</button>` : `<button class="btn sm ghost" data-act="compte" data-id="${m.id}" data-s="suspendu">Suspendre</button>`}
-      ${m.statut === 'en_attente' ? `<button class="btn sm red" data-act="compte" data-id="${m.id}" data-s="refuse">Refuser</button>` : ''}
-      ${m.statut === 'actif' ? `<button class="btn sm ghost" data-act="compte" data-id="${m.id}" data-r="${m.role === 'responsable' ? 'examinateur' : 'responsable'}">${m.role === 'responsable' ? 'Rétrograder' : 'Nommer responsable'}</button>` : ''}</div></td></tr>`).join('')}</tbody></table></div>`;
+    const sel = (m, v) => `<select class="gradesel" data-id="${m.id}" aria-label="Grade de ${esc(m.nom_rp)}">${opts(moi.assignables.map((g) => [g.cle, g.nom]), v)}</select>`;
+    return `<h1>Comptes</h1><p class="mut">Tu peux gérer les comptes de grade inférieur au tien et attribuer les grades inférieurs au tien.</p>
+      <div class="tw"><table><thead><tr><th>Compte</th><th>Grade</th><th>Statut</th><th>Dernière connexion</th><th></th></tr></thead><tbody>${l.map((m) => `<tr><td><b>${esc(m.nom_rp)}</b><div class="mut">@${esc(m.username)}</div></td>
+      <td>${m.modifiable && m.statut !== 'refuse' ? sel(m, m.role) : esc(m.grade)}</td><td><span class="pill" style="--c:${ST[m.statut][1]}">${ST[m.statut][0]}</span></td><td class="mut">${m.derniere_connexion ? fmt(m.derniere_connexion) : '—'}</td>
+      <td>${m.modifiable ? `<div class="row">${m.statut !== 'actif' ? `<button class="btn sm" data-act="compte" data-id="${m.id}" data-s="actif">${m.statut === 'en_attente' ? 'Valider avec ce grade' : 'Réactiver'}</button>` : `<button class="btn sm ghost" data-act="compte" data-id="${m.id}" data-s="suspendu">Suspendre</button>`}
+      ${m.statut === 'en_attente' ? `<button class="btn sm red" data-act="compte" data-id="${m.id}" data-s="refuse">Refuser</button>` : ''}</div>` : '<span class="mut">—</span>'}</td></tr>`).join('')}</tbody></table></div>`;
   },
   async journal() {
     const l = await api('activite');
     return `<h1>Journal</h1><div class="tw"><table><thead><tr><th>Date</th><th>Qui</th><th>Action</th></tr></thead><tbody>${l.map((x) => `<tr><td class="mut">${fmt(x.cree_le)}</td><td>${esc(x.nom)}</td><td>${esc(ACTIONS[x.action] || x.action)} <span class="mut">${esc(x.detail)}</span></td></tr>`).join('')}</tbody></table></div>`;
   },
   async profil() {
-    return `<h1>Mon profil</h1><div class="card" style="max-width:480px">${moi.admin ? '<p class="mut">Tu es connecté avec le compte administrateur du hub : tu agis comme responsable.</p>' : `
+    return `<h1>Mon profil</h1><div class="card" style="max-width:480px"><p><span class="pill">${esc(moi.grade)}</span></p>${moi.admin ? '<p class="mut">Tu es connecté avec le compte administrateur du hub : tu agis comme responsable.</p>' : `
       <label for="pn">Nom RP</label><input id="pn" value="${esc(moi.nom_rp)}"><label for="pm">Nouveau mot de passe (laisse vide pour ne pas changer)</label><input id="pm" type="password" autocomplete="new-password"><button class="btn" data-act="saveProfil">Enregistrer</button>`}</div>`;
   },
 };
@@ -160,7 +168,7 @@ const dateCourte = (d) => new Date(d + 'T12:00:00').toLocaleDateString('fr-FR', 
 function coursVue(k) {
   return `<p class="mut"><a href="#/cours" style="color:var(--or)">← Cours</a></p><div class="row"><h1 style="margin:0">${esc(k.titre)}</h1><span class="pill" style="--c:${k.publie ? '#8fbf6a' : '#a3a88c'}">${k.publie ? 'Publié' : 'Interne'}</span></div>
     <p class="mut">${k.categorie ? esc(k.categorie) + ' · ' : ''}${k.date_cours ? 'donné le ' + dateCourte(k.date_cours) + ' · ' : ''}par ${esc(k.instructeur_nom || '—')}</p>
-    <div class="row" style="margin-bottom:14px">${k.modifiable ? `<a class="btn sm" href="#/cours/${k.id}/edit">Modifier</a><button class="btn sm ghost" data-act="publierCours" data-id="${k.id}" data-p="${k.publie ? 0 : 1}">${k.publie ? 'Repasser en interne' : 'Publier pour les candidats'}</button><button class="btn sm red" data-act="suppCours" data-id="${k.id}">Supprimer</button>` : ''}
+    <div class="row" style="margin-bottom:14px">${k.modifiable ? `<a class="btn sm" href="#/cours/${k.id}/edit">Modifier</a>${can('cours_publier') ? `<button class="btn sm ghost" data-act="publierCours" data-id="${k.id}" data-p="${k.publie ? 0 : 1}">${k.publie ? 'Repasser en interne' : 'Publier pour les candidats'}</button>` : ''}<button class="btn sm red" data-act="suppCours" data-id="${k.id}">Supprimer</button>` : ''}
       ${k.lien_public ? `<button class="btn sm ghost" data-act="copierlien" data-l="${esc(k.lien_public)}">Copier le lien public</button>` : ''}</div>
     <div class="card md">${md(k.contenu) || '<p class="mut">Aucun contenu.</p>'}</div>
     ${k.liens.length ? `<div class="card"><h3>Liens et ressources</h3><ul>${k.liens.map((l) => `<li><a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer" style="color:var(--or)">${esc(l.titre)}</a></li>`).join('')}</ul></div>` : ''}
@@ -180,7 +188,7 @@ async function coursForm(k) {
       <p class="mut">Mise en forme : <code># Titre</code>, <code>## Sous-titre</code>, <code>**gras**</code>, <code>*italique*</code>, listes avec <code>-</code> ou <code>1.</code>, <code>&gt; citation</code>, <code>---</code>, <code>[texte](https://lien)</code>.</p></div>
     <div class="card"><label for="c-liens">Liens et ressources (un par ligne : <code>Titre | https://…</code>)</label><textarea id="c-liens" style="min-height:70px">${esc(k ? k.liens.map((x) => `${x.titre} | ${x.url}`).join('\n') : '')}</textarea>
       <label for="c-part">Participants à ce cours (un nom par ligne, visible par les examinateurs seulement)</label><textarea id="c-part" style="min-height:90px">${esc(k ? k.participants.join('\n') : '')}</textarea>
-      <label class="chk"><input type="checkbox" id="c-pub" ${k && k.publie ? 'checked' : ''}> Publier dans la bibliothèque des candidats</label></div>
+      ${can('cours_publier') ? `<label class="chk"><input type="checkbox" id="c-pub" ${k && k.publie ? 'checked' : ''}> Publier dans la bibliothèque des candidats</label>` : '<p class="mut">Ton grade ne permet pas encore de publier : ton cours reste interne jusqu’à ce qu’un instructeur confirmé ou supérieur le publie.</p>'}</div>
     <div class="row" style="justify-content:flex-end"><a class="btn ghost" href="#/cours${k ? '/' + k.id : ''}">Annuler</a><button class="btn" data-act="saveCours">Enregistrer</button></div>`;
 }
 let coursEdit = null;
@@ -251,7 +259,7 @@ function vueCopie() {
   return `<p class="mut"><a href="#/copies${c.examen_id ? '?examen=' + c.examen_id : ''}" style="color:var(--or)">← Copies</a></p><div class="row"><h1 style="margin:0">${esc(c.candidat_nom)}</h1>${pill(c)}${c.sorties ? `<span class="pill" style="--c:#e0b84c">⚠ ${c.sorties} sortie(s) de la page</span>` : ''}</div>
     <p class="mut">${esc(c.titre)}${c.candidat_info ? ' · ' + esc(c.candidat_info) : ''} · code ${esc(c.code || '—')}</p>
     <div class="card"><p class="mut">${c.commence_le ? 'Commencé le ' + fmt(c.commence_le) : ''}${c.soumis_le ? ' · rendu le ' + fmt(c.soumis_le) : ''}</p>
-      <div class="row">${c.statut !== 'commence' ? `<a class="btn sm ghost" href="api/copies/${c.id}/pdf">Exporter en PDF</a>` : ''}<button class="btn sm ghost" data-act="copierlien" data-l="${esc(c.lien)}">Copier le lien de la copie</button>${resp() ? '<button class="btn sm red" data-act="suppCopie">Supprimer la copie</button>' : ''}</div></div>
+      <div class="row">${c.statut !== 'commence' ? `<a class="btn sm ghost" href="api/copies/${c.id}/pdf">Exporter en PDF</a>` : ''}<button class="btn sm ghost" data-act="copierlien" data-l="${esc(c.lien)}">Copier le lien de la copie</button>${can('examens_autres') ? '<button class="btn sm red" data-act="suppCopie">Supprimer la copie</button>' : ''}</div></div>
     ${c.statut === 'commence' ? `<p class="mut">${c.expiree ? 'Le candidat n’a pas rendu sa copie dans le temps imparti.' : 'Le candidat est en train de passer l’examen.'} Recharge la page pour voir l’avancement.</p>` : correction()}`;
 }
 function correction() {
@@ -304,7 +312,7 @@ const ACT = {
   apercu() { const t = $('#c-contenu'), a = $('#c-apercu'), on = a.hidden; a.hidden = !on; t.hidden = on; if (on) a.innerHTML = md(t.value) || '<p class="mut">Rien à afficher.</p>'; $('#bt-apercu').textContent = on ? 'Modifier' : 'Aperçu'; },
   saveCours: () => run(async () => {
     const liens = $('#c-liens').value.split('\n').map((x) => x.trim()).filter(Boolean).map((x) => { const i = x.indexOf('|'); return i > -1 ? { titre: x.slice(0, i).trim(), url: x.slice(i + 1).trim() } : { titre: x, url: x }; });
-    const body = { titre: $('#c-titre').value, categorie: $('#c-cat').value, date_cours: $('#c-date').value || null, instructeur_nom: $('#c-ins').value, contenu: $('#c-contenu').value, liens, participants: $('#c-part').value.split('\n'), publie: $('#c-pub').checked };
+    const body = { titre: $('#c-titre').value, categorie: $('#c-cat').value, date_cours: $('#c-date').value || null, instructeur_nom: $('#c-ins').value, contenu: $('#c-contenu').value, liens, participants: $('#c-part').value.split('\n'), publie: $('#c-pub') ? $('#c-pub').checked : false };
     const r = await api(coursEdit ? 'cours/' + coursEdit : 'cours', coursEdit ? 'PUT' : 'POST', body);
     sale = false; toast('Cours enregistré.'); location.hash = '#/cours/' + r.id;
   }),
@@ -316,7 +324,7 @@ const ACT = {
   rendre: () => run(() => enregistrerCorrection(true)),
   rendresuivante: () => run(() => enregistrerCorrection(true, true)),
   retirer: () => run(async () => { if (confirm('Retirer le résultat ? Le candidat ne le verra plus.')) { await api(`copies/${c.id}/retirer-resultat`, 'POST'); route(); } }),
-  compte: (b) => run(async () => { await api('comptes/' + b.dataset.id, 'PUT', { statut: b.dataset.s, role: b.dataset.r }); await refreshMoi(); route(); }),
+  compte: (b) => run(async () => { const g = document.querySelector(`.gradesel[data-id="${b.dataset.id}"]`); await api('comptes/' + b.dataset.id, 'PUT', { statut: b.dataset.s, role: b.dataset.s === 'actif' && g ? g.value : undefined }); toast('Compte mis à jour.'); await refreshMoi(); route(); }),
   saveProfil: () => run(async () => { await api('moi', 'PUT', { nom_rp: $('#pn').value, mot_de_passe: $('#pm').value }); await refreshMoi(); toast('Profil enregistré.'); }),
   async logout() { await api('deconnexion', 'POST'); moi = null; boot(); },
 };
@@ -350,6 +358,7 @@ document.addEventListener('change', (e) => {
   } else if (t.id === 'mention') { mention = t.value; mTouchee = true; }
   else if (t.id === 'tri') filtrerCopies();
   else if (t.id === 'selcat' || t.id === 'nonpub') filtrerCours();
+  else if (t.classList.contains('gradesel')) run(async () => { await api('comptes/' + t.dataset.id, 'PUT', { role: t.value }); toast('Grade modifié.'); });
   else if (t.dataset.cours) sale = true;
   else if (t.id === 'selex') location.hash = '#/copies?' + (t.value ? 'examen=' + t.value + '&' : '') + 'f=' + cf;
   else if (t.id && t.id.startsWith('f-')) sale = true;
@@ -365,8 +374,8 @@ window.addEventListener('beforeunload', (e) => { if (sale) { e.preventDefault();
 async function refreshMoi() { const d = await api('moi'); moi = d.compte; enAttente = d.en_attente; header(); }
 function header() {
   const h = (location.hash || '#/').split('?')[0], on = (p) => (h === p || h.startsWith(p + '/') ? 'on' : '');
-  $('#top').innerHTML = `<span class="logo">📜 Examens de Suna</span><a href="#/" class="${h === '#/' || h === '#' ? 'on' : ''}">Accueil</a><a href="#/examens" class="${on('#/examens') || on('#/editeur') || on('#/stats')}">Examens</a><a href="#/copies" class="${on('#/copies') || on('#/copie')}">Copies</a><a href="#/cours" class="${on('#/cours')}">Cours</a>
-    ${resp() ? `<a href="#/comptes" class="${on('#/comptes')}">Comptes${enAttente ? `<span class="dot">${enAttente}</span>` : ''}</a><a href="#/journal" class="${on('#/journal')}">Journal</a>` : ''}<a href="#/profil" class="${on('#/profil')}">Profil</a><span class="sp"></span><span class="mut">${esc(moi.nom_rp)}</span><a href="#" data-act="logout">Déconnexion</a>`;
+  $('#top').innerHTML = `<span class="logo">📜 Examens de Suna</span><a href="#/" class="${h === '#/' || h === '#' ? 'on' : ''}">Accueil</a>${can('examens') ? `<a href="#/examens" class="${on('#/examens') || on('#/editeur') || on('#/stats')}">Examens</a><a href="#/copies" class="${on('#/copies') || on('#/copie')}">Copies</a>` : ''}<a href="#/cours" class="${on('#/cours')}">Cours</a>
+    ${can('comptes') ? `<a href="#/comptes" class="${on('#/comptes')}">Comptes${enAttente ? `<span class="dot">${enAttente}</span>` : ''}</a>` : ''}${can('journal') ? `<a href="#/journal" class="${on('#/journal')}">Journal</a>` : ''}<a href="#/profil" class="${on('#/profil')}">Profil</a><span class="sp"></span><span class="mut" title="${esc(moi.nom_rp)}">${esc(moi.grade)}</span><a href="#" data-act="logout">Déconnexion</a>`;
 }
 async function route() {
   if (!moi) return;
@@ -374,7 +383,8 @@ async function route() {
   sale = false;
   const [path, qs] = (location.hash || '#/').slice(1).split('?');
   const a = path.split('/').filter(Boolean), nom = a[0] || 'accueil';
-  const v = VUES[nom] && ((nom !== 'comptes' && nom !== 'journal') || resp()) ? nom : 'accueil';
+  const REQUIS = { examens: 'examens', editeur: 'examens', copies: 'examens', copie: 'examens', stats: 'examens', comptes: 'comptes', journal: 'journal' };
+  const v = VUES[nom] && (!REQUIS[nom] || can(REQUIS[nom])) ? nom : 'accueil';
   header(); apres = null;
   try { $('#app').innerHTML = await VUES[v](a, new URLSearchParams(qs || '')); if (apres) apres(); window.scrollTo(0, 0); } catch (e) { $('#app').innerHTML = `<div class="card"><p class="err">${esc(e.message)}</p></div>`; }
 }

@@ -28,8 +28,32 @@ const h = (fn) => (req, res, next) => fn(req, res, next).catch(next);
 const bad = (res, code, error) => res.status(code).json({ error });
 const txt = L.texte;
 const int = (v) => Number.parseInt(v, 10);
-const ROLES = { examinateur: 1, responsable: 2 };
-const niv = (c) => ROLES[c.role] || 0;
+// Grades du pôle Instruction, du plus élevé au plus bas (le « niveau » sert à comparer et à restreindre les droits).
+const GRADES = [
+  { cle: 'dirigeant', nom: 'Dirigeant Instruction', niveau: 8 },
+  { cle: 'gerant', nom: 'Gérant Instruction', niveau: 7 },
+  { cle: 'cogerant', nom: 'Co-gérant Instruction', niveau: 6 },
+  { cle: 'maitre', nom: 'Maître instructeur', niveau: 5 },
+  { cle: 'examinateur', nom: 'Examinateur', niveau: 4 },
+  { cle: 'confirme', nom: 'Instructeur confirmé', niveau: 3 },
+  { cle: 'instructeur', nom: 'Instructeur', niveau: 2 },
+  { cle: 'test', nom: 'Instructeur en test', niveau: 1 },
+];
+const NIV = Object.fromEntries(GRADES.map((g) => [g.cle, g.niveau]));
+// Niveau minimum requis pour chaque droit. Tous les grades peuvent consulter et saisir des cours.
+const PERMS = {
+  cours_publier: 2,   // publier un cours dans la bibliothèque des candidats
+  examens: 4,         // créer/modifier des examens, ouvrir le lien, voir et corriger les copies, statistiques
+  cours_autres: 5,    // modifier, publier ou supprimer les cours des autres instructeurs
+  examens_autres: 6,  // supprimer les examens et copies des autres, renouveler un lien
+  comptes: 6,         // valider les inscriptions, suspendre, attribuer les grades inférieurs au sien
+  journal: 6,         // consulter le journal d'activité
+};
+const niv = (c) => (c.admin ? 99 : NIV[c.role] || 0);
+const peut = (c, p) => niv(c) >= PERMS[p];
+const nomGrade = (c) => (c.admin ? 'Administrateur du hub' : (GRADES.find((g) => g.cle === c.role) || {}).nom || c.role);
+const infoCompte = (c) => c && { id: c.id, username: c.username, nom_rp: c.nom_rp, role: c.role, admin: !!c.admin, grade: nomGrade(c), niveau: niv(c),
+  perms: Object.fromEntries(Object.keys(PERMS).map((k) => [k, peut(c, k)])), assignables: GRADES.filter((g) => g.niveau < niv(c)) };
 const baseUrl = (req) => (process.env.PUBLIC_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '') + '/examens';
 const lienPublic = (req, slug) => `${baseUrl(req)}/candidat.html?e=${slug}`;
 const lienCopie = (req, token) => `${baseUrl(req)}/candidat.html?t=${token}`;
@@ -183,10 +207,10 @@ app.use(h(async (req, res, next) => {
       if (r.rows[0] && r.rows[0].statut === 'actif') req.compte = r.rows[0];
     }
   }
-  if (!req.compte && req.hubAdmin) req.compte = { id: 0, username: 'admin', nom_rp: 'Administrateur', role: 'responsable', statut: 'actif', admin: true };
+  if (!req.compte && req.hubAdmin) req.compte = { id: 0, username: 'admin', nom_rp: 'Administrateur', role: 'dirigeant', statut: 'actif', admin: true };
   next();
 }));
-const need = (n) => (req, res, next) => (!req.compte ? bad(res, 401, 'Connexion requise.') : niv(req.compte) < n ? bad(res, 403, 'Réservé au responsable.') : next());
+const need = (p) => (req, res, next) => (!req.compte ? bad(res, 401, 'Connexion requise.') : !peut(req.compte, p) ? bad(res, 403, 'Ton grade ne permet pas cette action.') : next());
 
 app.post('/api/inscription', h(async (req, res) => {
   if (!autorise('insc:' + req.ip, 10, 3600 * 1000)) return bad(res, 429, 'Trop d’inscriptions depuis cette connexion.');
@@ -195,7 +219,7 @@ app.post('/api/inscription', h(async (req, res) => {
   if (!/^[a-zA-Z0-9_.-]{3,24}$/.test(username)) return bad(res, 400, 'Identifiant : 3 à 24 caractères (lettres, chiffres, _ . -).');
   if (nom.length < 2) return bad(res, 400, 'Nom RP trop court.');
   if (mdp.length < 8 || mdp.length > 100) return bad(res, 400, 'Mot de passe : 8 caractères minimum.');
-  try { await pool.query('INSERT INTO exa_comptes (username, nom_rp, mdp_hash) VALUES ($1,$2,$3)', [username.toLowerCase(), nom, await bcrypt.hash(mdp, 10)]); }
+  try { await pool.query("INSERT INTO exa_comptes (username, nom_rp, mdp_hash, role) VALUES ($1,$2,$3,'test')", [username.toLowerCase(), nom, await bcrypt.hash(mdp, 10)]); }
   catch (e) { return e.code === '23505' ? bad(res, 409, 'Identifiant déjà pris.') : Promise.reject(e); }
   res.json({ ok: true });
 }));
@@ -216,11 +240,13 @@ app.post('/api/connexion', h(async (req, res) => {
 }));
 app.post('/api/deconnexion', (req, res) => { res.clearCookie('exa.sid', cookieOpts); res.json({ ok: true }); });
 app.get('/api/moi', h(async (req, res) => {
-  const en_attente = req.compte && niv(req.compte) >= 2 ? (await pool.query("SELECT COUNT(*)::int AS n FROM exa_comptes WHERE statut='en_attente'")).rows[0].n : 0;
-  res.json({ compte: req.compte, en_attente });
+  const en_attente = req.compte && peut(req.compte, 'comptes') ? (await pool.query("SELECT COUNT(*)::int AS n FROM exa_comptes WHERE statut='en_attente'")).rows[0].n : 0;
+  res.json({ compte: infoCompte(req.compte), en_attente });
 }));
 
 app.use('/api', (req, res, next) => (req.compte ? next() : bad(res, 401, 'Connexion requise.')));
+
+app.use(['/api/examens', '/api/copies'], need('examens'));
 
 app.put('/api/moi', h(async (req, res) => {
   if (req.compte.admin) return bad(res, 403, 'Compte administrateur du hub : rien à modifier ici.');
@@ -234,21 +260,25 @@ app.put('/api/moi', h(async (req, res) => {
 }));
 
 /* ----- Responsable : comptes et journal ----- */
-app.get('/api/comptes', need(2), h(async (req, res) => {
-  res.json((await pool.query("SELECT id, username, nom_rp, role, statut, cree_le, derniere_connexion FROM exa_comptes ORDER BY (statut='en_attente') DESC, cree_le DESC")).rows);
+app.get('/api/comptes', need('comptes'), h(async (req, res) => {
+  const rows = (await pool.query("SELECT id, username, nom_rp, role, statut, cree_le, derniere_connexion FROM exa_comptes ORDER BY (statut='en_attente') DESC, cree_le DESC")).rows;
+  res.json(rows.map((m) => ({ ...m, grade: nomGrade(m), niveau: NIV[m.role] || 0, modifiable: m.id !== req.compte.id && niv(req.compte) > (NIV[m.role] || 0) })));
 }));
-app.put('/api/comptes/:id', need(2), h(async (req, res) => {
+app.put('/api/comptes/:id', need('comptes'), h(async (req, res) => {
   const b = req.body || {}, id = int(req.params.id);
   if (!id || req.compte.id === id) return bad(res, 400, 'Tu ne peux pas modifier ton propre compte ici.');
+  const cible = (await pool.query('SELECT role, nom_rp FROM exa_comptes WHERE id=$1', [id])).rows[0];
+  if (!cible) return bad(res, 404, 'Compte introuvable.');
+  if (niv(req.compte) <= (NIV[cible.role] || 0)) return bad(res, 403, 'Tu ne peux pas modifier un compte de grade égal ou supérieur au tien.');
   const statut = ['actif', 'refuse', 'suspendu'].includes(b.statut) ? b.statut : null;
-  const role = ROLES[b.role] ? b.role : null;
+  const role = NIV[b.role] !== undefined ? b.role : null;
   if (!statut && !role) return bad(res, 400, 'Rien à modifier.');
-  const r = await pool.query('UPDATE exa_comptes SET statut=COALESCE($2,statut), role=COALESCE($3,role) WHERE id=$1 RETURNING nom_rp', [id, statut, role]);
-  if (!r.rows[0]) return bad(res, 404, 'Compte introuvable.');
-  await log(req, 'compte_modifie', `${r.rows[0].nom_rp} : ${statut || ''} ${role || ''}`.trim());
+  if (role && NIV[role] >= niv(req.compte)) return bad(res, 403, 'Tu ne peux pas attribuer un grade égal ou supérieur au tien.');
+  await pool.query('UPDATE exa_comptes SET statut=COALESCE($2,statut), role=COALESCE($3,role) WHERE id=$1', [id, statut, role]);
+  await log(req, 'compte_modifie', `${cible.nom_rp} : ${statut || ''}${role ? ' → ' + nomGrade({ role }) : ''}`.trim());
   res.json({ ok: true });
 }));
-app.get('/api/activite', need(2), h(async (req, res) => res.json((await pool.query('SELECT nom, action, detail, cree_le FROM exa_activite ORDER BY id DESC LIMIT 150')).rows)));
+app.get('/api/activite', need('journal'), h(async (req, res) => res.json((await pool.query('SELECT nom, action, detail, cree_le FROM exa_activite ORDER BY id DESC LIMIT 150')).rows)));
 
 /* ----- Copies ----- */
 const STATUTS = ['commence', 'soumis', 'corrige'];
@@ -312,7 +342,7 @@ app.post('/api/copies/:id/retirer-resultat', h(async (req, res) => {
 }));
 app.delete('/api/copies/:id', h(async (req, res) => {
   const c = await copie(req, res); if (!c) return;
-  if (niv(req.compte) < 2) return bad(res, 403, 'Seul un responsable peut supprimer une copie.');
+  if (!peut(req.compte, 'examens_autres')) return bad(res, 403, 'Seul un co-gérant ou un grade supérieur peut supprimer une copie.');
   await pool.query('DELETE FROM exa_copies WHERE id=$1', [c.id]);
   await log(req, 'copie_supprimee', `${c.titre} — ${c.candidat_nom}`);
   res.json({ ok: true });
@@ -362,7 +392,7 @@ function lireCours(b) {
   }
   return { d: { titre, categorie: txt(b.categorie, 60), contenu: String(b.contenu ?? '').slice(0, 50000), date_cours: dateCours, instructeur_nom: txt(b.instructeur_nom, 60), participants, liens, publie: !!b.publie } };
 }
-const peutCours = (req, c) => niv(req.compte) >= 2 || c.instructeur_id === req.compte.id;
+const peutCours = (req, c) => peut(req.compte, 'cours_autres') || c.instructeur_id === req.compte.id;
 app.get('/api/cours', h(async (req, res) => {
   const { rows } = await pool.query("SELECT id, titre, categorie, to_char(date_cours,'YYYY-MM-DD') AS date_cours, instructeur_nom, instructeur_id, publie, jsonb_array_length(participants) AS nb_participants, maj_le FROM exa_cours ORDER BY 4 DESC NULLS LAST, id DESC LIMIT 1000");
   res.json(rows.map(({ instructeur_id, ...c }) => ({ ...c, modifiable: peutCours(req, { instructeur_id }) })));
@@ -378,19 +408,19 @@ app.post('/api/cours', h(async (req, res) => {
   const r = lireCours(req.body); if (r.error) return bad(res, 400, r.error);
   const d = r.d;
   const c = (await pool.query(`INSERT INTO exa_cours (titre, categorie, contenu, date_cours, instructeur_id, instructeur_nom, participants, liens, publie) VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9) RETURNING id`,
-    [d.titre, d.categorie, d.contenu, d.date_cours, req.compte.id || null, d.instructeur_nom || req.compte.nom_rp, JSON.stringify(d.participants), JSON.stringify(d.liens), d.publie])).rows[0];
+    [d.titre, d.categorie, d.contenu, d.date_cours, req.compte.id || null, d.instructeur_nom || req.compte.nom_rp, JSON.stringify(d.participants), JSON.stringify(d.liens), d.publie && peut(req.compte, 'cours_publier')])).rows[0];
   await log(req, 'cours_cree', d.titre);
   res.status(201).json({ id: c.id });
 }));
 app.put('/api/cours/:id', h(async (req, res) => {
   const id = int(req.params.id) || 0;
-  const cur = (await pool.query('SELECT instructeur_id FROM exa_cours WHERE id=$1', [id])).rows[0];
+  const cur = (await pool.query('SELECT instructeur_id, publie FROM exa_cours WHERE id=$1', [id])).rows[0];
   if (!cur) return bad(res, 404, 'Cours introuvable.');
-  if (!peutCours(req, cur)) return bad(res, 403, 'Seul l’instructeur qui a saisi ce cours ou un responsable peut le modifier.');
+  if (!peutCours(req, cur)) return bad(res, 403, 'Seul l’instructeur qui a saisi ce cours, ou un Maître instructeur et plus, peut le modifier.');
   const r = lireCours(req.body); if (r.error) return bad(res, 400, r.error);
   const d = r.d;
   await pool.query(`UPDATE exa_cours SET titre=$1, categorie=$2, contenu=$3, date_cours=$4, instructeur_nom=COALESCE(NULLIF($5,''),instructeur_nom), participants=$6::jsonb, liens=$7::jsonb, publie=$8, maj_le=now() WHERE id=$9`,
-    [d.titre, d.categorie, d.contenu, d.date_cours, d.instructeur_nom, JSON.stringify(d.participants), JSON.stringify(d.liens), d.publie, id]);
+    [d.titre, d.categorie, d.contenu, d.date_cours, d.instructeur_nom, JSON.stringify(d.participants), JSON.stringify(d.liens), peut(req.compte, 'cours_publier') ? d.publie : cur.publie, id]);
   await log(req, 'cours_modifie', d.titre);
   res.json({ id });
 }));
@@ -398,7 +428,8 @@ app.post('/api/cours/:id/publier', h(async (req, res) => {
   const id = int(req.params.id) || 0;
   const cur = (await pool.query('SELECT instructeur_id, titre FROM exa_cours WHERE id=$1', [id])).rows[0];
   if (!cur) return bad(res, 404, 'Cours introuvable.');
-  if (!peutCours(req, cur)) return bad(res, 403, 'Seul l’instructeur qui a saisi ce cours ou un responsable peut le publier.');
+  if (!peutCours(req, cur)) return bad(res, 403, 'Seul l’instructeur qui a saisi ce cours, ou un Maître instructeur et plus, peut le publier.');
+  if (!peut(req.compte, 'cours_publier')) return bad(res, 403, 'Un instructeur en test ne peut pas publier de cours : demande à un instructeur confirmé ou supérieur.');
   const publie = !!(req.body || {}).publie;
   await pool.query('UPDATE exa_cours SET publie=$2, maj_le=now() WHERE id=$1', [id, publie]);
   await log(req, publie ? 'cours_publie' : 'cours_masque', cur.titre);
@@ -408,7 +439,7 @@ app.delete('/api/cours/:id', h(async (req, res) => {
   const id = int(req.params.id) || 0;
   const cur = (await pool.query('SELECT instructeur_id, titre FROM exa_cours WHERE id=$1', [id])).rows[0];
   if (!cur) return bad(res, 404, 'Cours introuvable.');
-  if (!peutCours(req, cur)) return bad(res, 403, 'Seul l’instructeur qui a saisi ce cours ou un responsable peut le supprimer.');
+  if (!peutCours(req, cur)) return bad(res, 403, 'Seul l’instructeur qui a saisi ce cours, ou un Maître instructeur et plus, peut le supprimer.');
   await pool.query('DELETE FROM exa_cours WHERE id=$1', [id]);
   await pool.query("UPDATE exa_examens SET cours_ids = COALESCE((SELECT jsonb_agg(x) FROM jsonb_array_elements(cours_ids) x WHERE x <> to_jsonb($1::int)), '[]'::jsonb) WHERE cours_ids @> $2::jsonb", [id, JSON.stringify([id])]);
   await log(req, 'cours_supprime', cur.titre);
@@ -449,9 +480,10 @@ async function creerExamen(d, compte) {
   }
   throw new Error('slug');
 }
-const peutGerer = (req, e) => niv(req.compte) >= 2 || e.cree_par === req.compte.id;
+const peutGerer = (req, e) => peut(req.compte, 'examens_autres') || e.cree_par === req.compte.id;
 
 app.get('/api/stats', h(async (req, res) => {
+  if (!peut(req.compte, 'examens')) return res.json({ cours: (await pool.query('SELECT COUNT(*)::int AS n FROM exa_cours')).rows[0].n });
   res.json((await pool.query(`SELECT COUNT(*) FILTER (WHERE statut='soumis')::int AS a_corriger, COUNT(*) FILTER (WHERE statut='commence')::int AS en_cours,
     COUNT(*) FILTER (WHERE statut='corrige')::int AS corrigees, (SELECT COUNT(*)::int FROM exa_examens WHERE ouvert) AS ouverts, (SELECT COUNT(*)::int FROM exa_cours) AS cours FROM exa_copies`)).rows[0]);
 }));
@@ -461,7 +493,7 @@ app.get('/api/examens', h(async (req, res) => {
        (SELECT COUNT(*)::int FROM exa_copies c WHERE c.examen_id=e.id AND c.statut='soumis') AS a_corriger,
        (SELECT COUNT(*)::int FROM exa_copies c WHERE c.examen_id=e.id AND c.statut='commence') AS en_cours
      FROM exa_examens e ORDER BY e.ouvert DESC, e.maj_le DESC`);
-  res.json(rows.map(({ questions, ...e }) => ({ ...avecLien(req, e), nb_questions: questions.length, total_points: L.totalPoints(questions), ouverte: ouverte(e) })));
+  res.json(rows.map(({ questions, ...e }) => ({ ...avecLien(req, e), modifiable: peutGerer(req, e), nb_questions: questions.length, total_points: L.totalPoints(questions), ouverte: ouverte(e) })));
 }));
 app.get('/api/examens/:id', h(async (req, res) => {
   const e = (await pool.query('SELECT * FROM exa_examens WHERE id=$1', [int(req.params.id) || 0])).rows[0];
@@ -494,7 +526,7 @@ app.post('/api/examens/:id/nouveau-lien', h(async (req, res) => { // l'ancien li
   const id = int(req.params.id) || 0;
   const e = (await pool.query('SELECT titre, cree_par FROM exa_examens WHERE id=$1', [id])).rows[0];
   if (!e) return bad(res, 404, 'Examen introuvable.');
-  if (!peutGerer(req, e)) return bad(res, 403, 'Seul son auteur ou un responsable peut changer ce lien.');
+  if (!peutGerer(req, e)) return bad(res, 403, 'Seul son auteur ou un co-gérant et plus peut changer ce lien.');
   const slug = L.genSlug();
   await pool.query('UPDATE exa_examens SET slug=$2 WHERE id=$1', [id, slug]);
   await log(req, 'lien_renouvele', e.titre);
@@ -503,7 +535,7 @@ app.post('/api/examens/:id/nouveau-lien', h(async (req, res) => { // l'ancien li
 app.delete('/api/examens/:id', h(async (req, res) => {
   const e = (await pool.query('SELECT titre, cree_par FROM exa_examens WHERE id=$1', [int(req.params.id) || 0])).rows[0];
   if (!e) return bad(res, 404, 'Examen introuvable.');
-  if (!peutGerer(req, e)) return bad(res, 403, 'Seul son auteur ou un responsable peut supprimer cet examen.');
+  if (!peutGerer(req, e)) return bad(res, 403, 'Seul son auteur ou un co-gérant et plus peut supprimer cet examen.');
   await pool.query('DELETE FROM exa_examens WHERE id=$1', [int(req.params.id)]); // les copies déjà rendues sont conservées
   await log(req, 'examen_supprime', e.titre);
   res.json({ ok: true });
@@ -511,7 +543,7 @@ app.delete('/api/examens/:id', h(async (req, res) => {
 app.delete('/api/examens/:id/copies', h(async (req, res) => { // repartir à zéro (copies de test…)
   const e = (await pool.query('SELECT titre, cree_par FROM exa_examens WHERE id=$1', [int(req.params.id) || 0])).rows[0];
   if (!e) return bad(res, 404, 'Examen introuvable.');
-  if (!peutGerer(req, e)) return bad(res, 403, 'Seul son auteur ou un responsable peut vider les copies.');
+  if (!peutGerer(req, e)) return bad(res, 403, 'Seul son auteur ou un co-gérant et plus peut vider les copies.');
   const r = await pool.query('DELETE FROM exa_copies WHERE examen_id=$1', [int(req.params.id)]);
   await log(req, 'copies_supprimees', `${e.titre} (${r.rowCount})`);
   res.json({ supprimees: r.rowCount });
@@ -573,7 +605,7 @@ app.use((err, req, res, next) => { console.error('[examens]', err.message); bad(
 async function init() {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS exa_comptes (id SERIAL PRIMARY KEY, username TEXT UNIQUE NOT NULL, nom_rp TEXT NOT NULL, mdp_hash TEXT NOT NULL,
-      role TEXT NOT NULL DEFAULT 'examinateur', statut TEXT NOT NULL DEFAULT 'en_attente', discord_id TEXT DEFAULT '', cree_le TIMESTAMPTZ DEFAULT now(), derniere_connexion TIMESTAMPTZ);
+      role TEXT NOT NULL DEFAULT 'test', statut TEXT NOT NULL DEFAULT 'en_attente', discord_id TEXT DEFAULT '', cree_le TIMESTAMPTZ DEFAULT now(), derniere_connexion TIMESTAMPTZ);
     CREATE TABLE IF NOT EXISTS exa_examens (id SERIAL PRIMARY KEY, titre TEXT NOT NULL, description TEXT DEFAULT '', duree_min INT, seuil INT NOT NULL DEFAULT 50,
       melanger BOOLEAN NOT NULL DEFAULT FALSE, actif BOOLEAN NOT NULL DEFAULT TRUE, questions JSONB NOT NULL DEFAULT '[]', cree_par INT, cree_par_nom TEXT DEFAULT '',
       cree_le TIMESTAMPTZ DEFAULT now(), maj_le TIMESTAMPTZ DEFAULT now());
@@ -601,6 +633,7 @@ async function init() {
       instructeur_id INT, instructeur_nom TEXT NOT NULL DEFAULT '', participants JSONB NOT NULL DEFAULT '[]', liens JSONB NOT NULL DEFAULT '[]', publie BOOLEAN NOT NULL DEFAULT FALSE,
       cree_le TIMESTAMPTZ DEFAULT now(), maj_le TIMESTAMPTZ DEFAULT now());
     ALTER TABLE exa_examens ADD COLUMN IF NOT EXISTS cours_ids JSONB NOT NULL DEFAULT '[]';
+    UPDATE exa_comptes SET role='gerant' WHERE role='responsable'; -- anciens « responsables » -> Gérant Instruction
     CREATE UNIQUE INDEX IF NOT EXISTS idx_exa_examens_slug ON exa_examens(slug);
     CREATE UNIQUE INDEX IF NOT EXISTS idx_exa_copies_code ON exa_copies(code);
     DROP INDEX IF EXISTS idx_exa_copies_examen;
