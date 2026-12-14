@@ -41,8 +41,8 @@
   },
   {
     "id": "examens",
-    "nom": "Examens de Suna",
-    "description": "Site d'examens : les examinateurs créent des questionnaires façon formulaire et diffusent un seul lien à tous les candidats ; copies corrigées (ou résultat immédiat pour les QCM), statistiques, export CSV.",
+    "nom": "Examens et Cours de Suna",
+    "description": "Site d'instruction : les instructeurs consignent les cours qu'ils ont donnés (bibliothèque publique ou interne) et créent des examens façon formulaire diffusés par un seul lien ; correction, résultat immédiat pour les QCM, statistiques, export CSV.",
     "tags": [
       "Node.js",
       "Express",

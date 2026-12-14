@@ -52,6 +52,7 @@ function accueilPublic(msgErreur, ouvrirCode) {
     <ul><li>${f}.</li><li>${exam.duree_min ? `Tu disposes de <b>${exam.duree_min} minutes</b> à partir du clic sur « Commencer ». Le chronomètre continue même si tu fermes la page.` : 'Pas de limite de temps.'}</li>
     ${exam.date_limite ? `<li>À rendre avant le ${dateLong(exam.date_limite)}.</li>` : ''}<li>Tes réponses sont enregistrées automatiquement. Quitter l’onglet pendant l’examen est noté.</li>
     ${exam.resultat_auto ? '<li>Tu verras ton résultat dès que tu auras rendu ta copie.</li>' : '<li>Tu recevras un code personnel pour retrouver ta copie et ton résultat une fois corrigé.</li>'}</ul>
+    ${(exam.cours || []).length ? `<div class="card"><b>Cours à réviser</b><ul style="margin:8px 0 0">${exam.cours.map((c) => `<li><a href="cours.html?c=${c.id}" target="_blank" rel="noopener" style="color:var(--or)">${esc(c.titre)}</a></li>`).join('')}</ul></div>` : ''}
     ${exam.ouvert ? `<form id="fd"><label for="nom">Ton nom</label><input id="nom" maxlength="80" autocomplete="name" required>
       ${exam.info_label ? `<label for="info">${esc(exam.info_label)}</label><input id="info" maxlength="80">` : ''}<div class="err" id="er" role="alert">${esc(msgErreur || '')}</div><button class="btn" style="width:100%" type="submit">Commencer l’examen</button></form>`
     : `<div class="card center"><b>${exam.ferme_par_date ? 'La date limite est dépassée.' : 'Cet examen n’est pas ouvert pour le moment.'}</b></div>`}

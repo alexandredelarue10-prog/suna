@@ -65,3 +65,9 @@ form[hidden]{display:none}
 details{margin-top:14px}summary{cursor:pointer;color:var(--or);font-size:14px}
 .code{font-family:Oswald,sans-serif;font-size:34px;letter-spacing:.2em;color:var(--or);text-align:center;margin:8px 0}
 .attendu{margin-top:8px;color:#9bc27a;font-size:14px}.expl{margin-top:4px;color:var(--mut);font-size:13px;font-style:italic}
+/* Cours : contenu mis en forme */
+.md{line-height:1.65;word-break:break-word}.md h2,.md h3,.md h4{color:var(--or);margin:1.2em 0 .4em}.md h2{font-size:24px}.md h3{font-size:20px}.md h4{font-size:17px}.md>:first-child{margin-top:0}
+.md p{margin:.6em 0}.md ul,.md ol{margin:.6em 0;padding-left:24px}.md li{margin:.25em 0}.md a{color:var(--or)}.md code{background:#ffffff14;padding:1px 6px;border-radius:5px;font-size:.92em}
+.md blockquote{margin:.8em 0;padding:8px 14px;border-left:3px solid var(--or);background:#ffffff08;color:var(--mut)}.md hr{border:0;border-top:1px solid var(--line);margin:1.2em 0}
+.cours-card{display:block;color:inherit;text-decoration:none}.cours-card:hover h3{color:#fff}.chips{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 16px}
+.chips button{font:inherit;cursor:pointer;border-radius:99px;padding:5px 13px;border:1px solid var(--line);background:transparent;color:var(--txt)}.chips button.on{background:var(--or);color:#10200a;border-color:var(--or);font-weight:600}

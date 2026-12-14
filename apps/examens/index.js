@@ -83,7 +83,9 @@ const reponsePrise = (c, req) => ({ token: c.token, code: c.code, lien: lienCopi
 app.get('/api/p/:slug', h(async (req, res) => {
   const e = await examenParSlug(req.params.slug);
   if (!e) return bad(res, 404, 'Ce lien n’est pas valide.');
-  res.json({ titre: e.titre, description: e.description, duree_min: e.duree_min, nb_questions: e.questions.length, total_points: L.totalPoints(e.questions), info_label: e.info_label,
+  const ids = Array.isArray(e.cours_ids) ? e.cours_ids : [];
+  const cours = ids.length ? (await pool.query('SELECT id, titre FROM exa_cours WHERE publie AND id = ANY($1::int[]) ORDER BY titre', [ids])).rows : [];
+  res.json({ cours, titre: e.titre, description: e.description, duree_min: e.duree_min, nb_questions: e.questions.length, total_points: L.totalPoints(e.questions), info_label: e.info_label,
     ouvert: ouverte(e), ferme_par_date: !!e.ouvert && !ouverte(e), date_limite: e.date_limite, resultat_auto: e.resultat_auto, une_tentative: e.une_tentative });
 }));
 app.post('/api/p/:slug/commencer', h(async (req, res) => {
@@ -157,6 +159,17 @@ app.post('/api/public/:token/soumettre', h(async (req, res) => {
   if (manquantes.length) return res.status(400).json({ error: 'Réponds aux questions obligatoires avant de rendre ta copie.', manquantes });
   const r = await enregistrerSoumission(c, reponses, sorties((req.body || {}).sorties));
   res.json({ ok: true, deja: !r, resultat_immediat: !!(r && r.resultat_rendu) });
+}));
+
+/* ===================== Cours : bibliothèque publique (cours publiés uniquement) ===================== */
+const extrait = (t) => String(t || '').replace(/[#*>`\-\[\]()_]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 170);
+app.get('/api/cours-public', h(async (req, res) => {
+  const { rows } = await pool.query("SELECT id, titre, categorie, to_char(date_cours,'YYYY-MM-DD') AS date_cours, instructeur_nom, contenu FROM exa_cours WHERE publie ORDER BY categorie, 4 DESC NULLS LAST, id DESC LIMIT 500");
+  res.json(rows.map(({ contenu, ...c }) => ({ ...c, extrait: extrait(contenu) })));
+}));
+app.get('/api/cours-public/:id', h(async (req, res) => {
+  const c = (await pool.query("SELECT id, titre, categorie, contenu, to_char(date_cours,'YYYY-MM-DD') AS date_cours, instructeur_nom, liens FROM exa_cours WHERE id=$1 AND publie", [int(req.params.id) || 0])).rows[0];
+  return c ? res.json(c) : bad(res, 404, 'Ce cours n’existe pas ou n’est pas publié.');
 }));
 
 /* ===================== Examinateurs : comptes ===================== */
@@ -332,6 +345,76 @@ app.get('/api/copies/:id/pdf', h(async (req, res) => {
   doc.end();
 }));
 
+/* ----- Cours : les instructeurs consignent les cours qu'ils ont donnés ----- */
+function lireCours(b) {
+  b = b || {};
+  const titre = txt(b.titre, 150);
+  if (!titre) return { error: 'Le titre est obligatoire.' };
+  let dateCours = null;
+  if (b.date_cours) { if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.date_cours)) || Number.isNaN(new Date(b.date_cours).getTime())) return { error: 'Date du cours invalide.' }; dateCours = b.date_cours; }
+  const participants = (Array.isArray(b.participants) ? b.participants : []).map((x) => txt(x, 80)).filter(Boolean).slice(0, 200);
+  const liens = [];
+  for (const l of (Array.isArray(b.liens) ? b.liens : []).slice(0, 10)) {
+    const url = txt(l && l.url, 500), t = txt(l && l.titre, 80);
+    if (!url) continue;
+    if (!/^https?:\/\/[^\s]+$/i.test(url)) return { error: 'Les liens doivent commencer par http:// ou https://.' };
+    liens.push({ titre: t || url, url });
+  }
+  return { d: { titre, categorie: txt(b.categorie, 60), contenu: String(b.contenu ?? '').slice(0, 50000), date_cours: dateCours, instructeur_nom: txt(b.instructeur_nom, 60), participants, liens, publie: !!b.publie } };
+}
+const peutCours = (req, c) => niv(req.compte) >= 2 || c.instructeur_id === req.compte.id;
+app.get('/api/cours', h(async (req, res) => {
+  const { rows } = await pool.query("SELECT id, titre, categorie, to_char(date_cours,'YYYY-MM-DD') AS date_cours, instructeur_nom, instructeur_id, publie, jsonb_array_length(participants) AS nb_participants, maj_le FROM exa_cours ORDER BY 4 DESC NULLS LAST, id DESC LIMIT 1000");
+  res.json(rows.map(({ instructeur_id, ...c }) => ({ ...c, modifiable: peutCours(req, { instructeur_id }) })));
+}));
+app.get('/api/cours/:id', h(async (req, res) => {
+  const c = (await pool.query("SELECT *, to_char(date_cours,'YYYY-MM-DD') AS d FROM exa_cours WHERE id=$1", [int(req.params.id) || 0])).rows[0];
+  if (!c) return bad(res, 404, 'Cours introuvable.');
+  c.date_cours = c.d; delete c.d;
+  const exams = (await pool.query("SELECT id, titre FROM exa_examens WHERE cours_ids @> $1::jsonb ORDER BY titre", [JSON.stringify([c.id])])).rows;
+  res.json({ ...c, modifiable: peutCours(req, c), examens: exams, lien_public: c.publie ? `${baseUrl(req)}/cours.html?c=${c.id}` : null });
+}));
+app.post('/api/cours', h(async (req, res) => {
+  const r = lireCours(req.body); if (r.error) return bad(res, 400, r.error);
+  const d = r.d;
+  const c = (await pool.query(`INSERT INTO exa_cours (titre, categorie, contenu, date_cours, instructeur_id, instructeur_nom, participants, liens, publie) VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9) RETURNING id`,
+    [d.titre, d.categorie, d.contenu, d.date_cours, req.compte.id || null, d.instructeur_nom || req.compte.nom_rp, JSON.stringify(d.participants), JSON.stringify(d.liens), d.publie])).rows[0];
+  await log(req, 'cours_cree', d.titre);
+  res.status(201).json({ id: c.id });
+}));
+app.put('/api/cours/:id', h(async (req, res) => {
+  const id = int(req.params.id) || 0;
+  const cur = (await pool.query('SELECT instructeur_id FROM exa_cours WHERE id=$1', [id])).rows[0];
+  if (!cur) return bad(res, 404, 'Cours introuvable.');
+  if (!peutCours(req, cur)) return bad(res, 403, 'Seul l’instructeur qui a saisi ce cours ou un responsable peut le modifier.');
+  const r = lireCours(req.body); if (r.error) return bad(res, 400, r.error);
+  const d = r.d;
+  await pool.query(`UPDATE exa_cours SET titre=$1, categorie=$2, contenu=$3, date_cours=$4, instructeur_nom=COALESCE(NULLIF($5,''),instructeur_nom), participants=$6::jsonb, liens=$7::jsonb, publie=$8, maj_le=now() WHERE id=$9`,
+    [d.titre, d.categorie, d.contenu, d.date_cours, d.instructeur_nom, JSON.stringify(d.participants), JSON.stringify(d.liens), d.publie, id]);
+  await log(req, 'cours_modifie', d.titre);
+  res.json({ id });
+}));
+app.post('/api/cours/:id/publier', h(async (req, res) => {
+  const id = int(req.params.id) || 0;
+  const cur = (await pool.query('SELECT instructeur_id, titre FROM exa_cours WHERE id=$1', [id])).rows[0];
+  if (!cur) return bad(res, 404, 'Cours introuvable.');
+  if (!peutCours(req, cur)) return bad(res, 403, 'Seul l’instructeur qui a saisi ce cours ou un responsable peut le publier.');
+  const publie = !!(req.body || {}).publie;
+  await pool.query('UPDATE exa_cours SET publie=$2, maj_le=now() WHERE id=$1', [id, publie]);
+  await log(req, publie ? 'cours_publie' : 'cours_masque', cur.titre);
+  res.json({ ok: true });
+}));
+app.delete('/api/cours/:id', h(async (req, res) => {
+  const id = int(req.params.id) || 0;
+  const cur = (await pool.query('SELECT instructeur_id, titre FROM exa_cours WHERE id=$1', [id])).rows[0];
+  if (!cur) return bad(res, 404, 'Cours introuvable.');
+  if (!peutCours(req, cur)) return bad(res, 403, 'Seul l’instructeur qui a saisi ce cours ou un responsable peut le supprimer.');
+  await pool.query('DELETE FROM exa_cours WHERE id=$1', [id]);
+  await pool.query("UPDATE exa_examens SET cours_ids = COALESCE((SELECT jsonb_agg(x) FROM jsonb_array_elements(cours_ids) x WHERE x <> to_jsonb($1::int)), '[]'::jsonb) WHERE cours_ids @> $2::jsonb", [id, JSON.stringify([id])]);
+  await log(req, 'cours_supprime', cur.titre);
+  res.json({ ok: true });
+}));
+
 /* ----- Examens ----- */
 function lireExamen(b) {
   b = b || {};
@@ -348,18 +431,20 @@ function lireExamen(b) {
   if (b.date_limite) { dateLimite = new Date(b.date_limite); if (Number.isNaN(dateLimite.getTime())) return { error: 'Date limite invalide.' }; }
   const q = L.nettoyerQuestions(b.questions);
   if (q.error) return { error: q.error };
+  const coursIds = [...new Set((Array.isArray(b.cours_ids) ? b.cours_ids : []).map(Number).filter((x) => Number.isInteger(x) && x > 0))].slice(0, 20);
   const toutAuto = q.questions.every((x) => L.CHOIX.includes(x.type) && x.bonnes.length);
   if (b.resultat_auto && !toutAuto) return { error: 'Le résultat immédiat n’est possible que si toutes les questions sont à choix, avec leur bonne réponse.' };
   return { d: { titre, description: txt(b.description, 2000), duree, seuil, melanger: !!b.melanger, ouvert: !!b.ouvert, date_limite: dateLimite, une_tentative: b.une_tentative !== false,
-    info_label: txt(b.info_label, 40), resultat_auto: !!b.resultat_auto, montrer_corrections: !!b.montrer_corrections, questions: q.questions } };
+    info_label: txt(b.info_label, 40), resultat_auto: !!b.resultat_auto, montrer_corrections: !!b.montrer_corrections, questions: q.questions, cours_ids: coursIds } };
 }
-const COLS = 'titre, description, duree_min, seuil, melanger, ouvert, date_limite, une_tentative, info_label, resultat_auto, montrer_corrections, questions';
-const vals = (d) => [d.titre, d.description, d.duree, d.seuil, d.melanger, d.ouvert, d.date_limite, d.une_tentative, d.info_label, d.resultat_auto, d.montrer_corrections, JSON.stringify(d.questions)];
+const COLS = 'titre, description, duree_min, seuil, melanger, ouvert, date_limite, une_tentative, info_label, resultat_auto, montrer_corrections, questions, cours_ids';
+const vals = (d) => [d.titre, d.description, d.duree, d.seuil, d.melanger, d.ouvert, d.date_limite, d.une_tentative, d.info_label, d.resultat_auto, d.montrer_corrections, JSON.stringify(d.questions), JSON.stringify(d.cours_ids || [])];
+const coursExistants = async (d) => { d.cours_ids = d.cours_ids.length ? (await pool.query('SELECT id FROM exa_cours WHERE id = ANY($1::int[]) ORDER BY id', [d.cours_ids])).rows.map((r) => r.id) : []; };
 const avecLien = (req, e) => ({ ...e, lien: lienPublic(req, e.slug) });
 async function creerExamen(d, compte) {
   for (let i = 0; i < 6; i++) {
     try {
-      return (await pool.query(`INSERT INTO exa_examens (${COLS}, slug, cree_par, cree_par_nom) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,$14,$15) RETURNING *`, [...vals(d), L.genSlug(), compte.id || null, compte.nom_rp])).rows[0];
+      return (await pool.query(`INSERT INTO exa_examens (${COLS}, slug, cree_par, cree_par_nom) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13::jsonb,$14,$15,$16) RETURNING *`, [...vals(d), L.genSlug(), compte.id || null, compte.nom_rp])).rows[0];
     } catch (err) { if (err.code !== '23505') throw err; }
   }
   throw new Error('slug');
@@ -368,7 +453,7 @@ const peutGerer = (req, e) => niv(req.compte) >= 2 || e.cree_par === req.compte.
 
 app.get('/api/stats', h(async (req, res) => {
   res.json((await pool.query(`SELECT COUNT(*) FILTER (WHERE statut='soumis')::int AS a_corriger, COUNT(*) FILTER (WHERE statut='commence')::int AS en_cours,
-    COUNT(*) FILTER (WHERE statut='corrige')::int AS corrigees, (SELECT COUNT(*)::int FROM exa_examens WHERE ouvert) AS ouverts FROM exa_copies`)).rows[0]);
+    COUNT(*) FILTER (WHERE statut='corrige')::int AS corrigees, (SELECT COUNT(*)::int FROM exa_examens WHERE ouvert) AS ouverts, (SELECT COUNT(*)::int FROM exa_cours) AS cours FROM exa_copies`)).rows[0]);
 }));
 app.get('/api/examens', h(async (req, res) => {
   const { rows } = await pool.query(
@@ -384,14 +469,16 @@ app.get('/api/examens/:id', h(async (req, res) => {
 }));
 app.post('/api/examens', h(async (req, res) => {
   const r = lireExamen(req.body); if (r.error) return bad(res, 400, r.error);
+  await coursExistants(r.d);
   const e = await creerExamen(r.d, req.compte);
   await log(req, 'examen_cree', r.d.titre);
   res.status(201).json(avecLien(req, e));
 }));
 app.put('/api/examens/:id', h(async (req, res) => {
   const r = lireExamen(req.body); if (r.error) return bad(res, 400, r.error);
+  await coursExistants(r.d);
   const e = (await pool.query(`UPDATE exa_examens SET titre=$1, description=$2, duree_min=$3, seuil=$4, melanger=$5, ouvert=$6, date_limite=$7, une_tentative=$8, info_label=$9, resultat_auto=$10,
-    montrer_corrections=$11, questions=$12::jsonb, maj_le=now() WHERE id=$13 RETURNING *`, [...vals(r.d), int(req.params.id) || 0])).rows[0];
+    montrer_corrections=$11, questions=$12::jsonb, cours_ids=$13::jsonb, maj_le=now() WHERE id=$14 RETURNING *`, [...vals(r.d), int(req.params.id) || 0])).rows[0];
   if (!e) return bad(res, 404, 'Examen introuvable.');
   await log(req, 'examen_modifie', r.d.titre);
   res.json(avecLien(req, e));
@@ -433,7 +520,7 @@ app.post('/api/examens/:id/dupliquer', h(async (req, res) => {
   const src = (await pool.query('SELECT * FROM exa_examens WHERE id=$1', [int(req.params.id) || 0])).rows[0];
   if (!src) return bad(res, 404, 'Examen introuvable.');
   const e = await creerExamen({ titre: (src.titre + ' (copie)').slice(0, 150), description: src.description, duree: src.duree_min, seuil: src.seuil, melanger: src.melanger, ouvert: false,
-    date_limite: null, une_tentative: src.une_tentative, info_label: src.info_label, resultat_auto: src.resultat_auto, montrer_corrections: src.montrer_corrections, questions: src.questions }, req.compte);
+    date_limite: null, une_tentative: src.une_tentative, info_label: src.info_label, resultat_auto: src.resultat_auto, montrer_corrections: src.montrer_corrections, questions: src.questions, cours_ids: src.cours_ids }, req.compte);
   await log(req, 'examen_cree', e.titre);
   res.status(201).json(avecLien(req, e));
 }));
@@ -510,6 +597,10 @@ async function init() {
     ALTER TABLE exa_copies ADD COLUMN IF NOT EXISTS sorties INT NOT NULL DEFAULT 0;
     ALTER TABLE exa_copies ADD COLUMN IF NOT EXISTS resultat_auto BOOLEAN NOT NULL DEFAULT FALSE;
     ALTER TABLE exa_copies ADD COLUMN IF NOT EXISTS montrer_corrections BOOLEAN NOT NULL DEFAULT FALSE;
+    CREATE TABLE IF NOT EXISTS exa_cours (id SERIAL PRIMARY KEY, titre TEXT NOT NULL, categorie TEXT NOT NULL DEFAULT '', contenu TEXT NOT NULL DEFAULT '', date_cours DATE,
+      instructeur_id INT, instructeur_nom TEXT NOT NULL DEFAULT '', participants JSONB NOT NULL DEFAULT '[]', liens JSONB NOT NULL DEFAULT '[]', publie BOOLEAN NOT NULL DEFAULT FALSE,
+      cree_le TIMESTAMPTZ DEFAULT now(), maj_le TIMESTAMPTZ DEFAULT now());
+    ALTER TABLE exa_examens ADD COLUMN IF NOT EXISTS cours_ids JSONB NOT NULL DEFAULT '[]';
     CREATE UNIQUE INDEX IF NOT EXISTS idx_exa_examens_slug ON exa_examens(slug);
     CREATE UNIQUE INDEX IF NOT EXISTS idx_exa_copies_code ON exa_copies(code);
     DROP INDEX IF EXISTS idx_exa_copies_examen;
