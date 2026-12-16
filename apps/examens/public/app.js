@@ -2,7 +2,7 @@ const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (d) => new Date(d).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
 const TYPES = [['unique', 'Choix unique'], ['multiple', 'Cases à cocher'], ['texte', 'Réponse courte'], ['paragraphe', 'Paragraphe']];
-const ACTIONS = { examen_cree: 'Examen créé', examen_modifie: 'Examen modifié', examen_supprime: 'Examen supprimé', examen_ouvert: 'Examen ouvert aux candidats', examen_ferme: 'Examen fermé', lien_renouvele: 'Lien public renouvelé', copies_supprimees: 'Copies supprimées', copie_corrigee: 'Correction enregistrée', resultat_rendu: 'Résultat rendu', resultat_retire: 'Résultat retiré', copie_supprimee: 'Copie supprimée', compte_modifie: 'Compte modifié', cours_cree: 'Cours ajouté', cours_modifie: 'Cours modifié', cours_publie: 'Cours publié', cours_masque: 'Cours repassé en interne', cours_supprime: 'Cours supprimé' };
+const ACTIONS = { examen_cree: 'Examen créé', examen_modifie: 'Examen modifié', examen_supprime: 'Examen supprimé', examen_ouvert: 'Examen ouvert aux candidats', examen_ferme: 'Examen fermé', lien_renouvele: 'Lien public renouvelé', copies_supprimees: 'Copies supprimées', copie_corrigee: 'Correction enregistrée', resultat_rendu: 'Résultat rendu', resultat_retire: 'Résultat retiré', copie_supprimee: 'Copie supprimée', compte_modifie: 'Compte modifié', compte_supprime: 'Compte supprimé', cours_cree: 'Cours ajouté', cours_modifie: 'Cours modifié', cours_publie: 'Cours publié', cours_masque: 'Cours repassé en interne', cours_supprime: 'Cours supprimé' };
 let moi = null, enAttente = 0, apres = null, sale = false;
 
 async function api(url, method, body) {
@@ -142,7 +142,7 @@ const VUES = {
       <div class="tw"><table><thead><tr><th>Compte</th><th>Grade</th><th>Statut</th><th>Dernière connexion</th><th></th></tr></thead><tbody>${l.map((m) => `<tr><td><b>${esc(m.nom_rp)}</b><div class="mut">@${esc(m.username)}</div></td>
       <td>${m.modifiable && m.statut !== 'refuse' ? sel(m, m.role) : esc(m.grade)}</td><td><span class="pill" style="--c:${ST[m.statut][1]}">${ST[m.statut][0]}</span></td><td class="mut">${m.derniere_connexion ? fmt(m.derniere_connexion) : '—'}</td>
       <td>${m.modifiable ? `<div class="row">${m.statut !== 'actif' ? `<button class="btn sm" data-act="compte" data-id="${m.id}" data-s="actif">${m.statut === 'en_attente' ? 'Valider avec ce grade' : 'Réactiver'}</button>` : `<button class="btn sm ghost" data-act="compte" data-id="${m.id}" data-s="suspendu">Suspendre</button>`}
-      ${m.statut === 'en_attente' ? `<button class="btn sm red" data-act="compte" data-id="${m.id}" data-s="refuse">Refuser</button>` : ''}</div>` : '<span class="mut">—</span>'}</td></tr>`).join('')}</tbody></table></div>`;
+      ${m.statut === 'en_attente' ? `<button class="btn sm red" data-act="compte" data-id="${m.id}" data-s="refuse">Refuser</button>` : ''}<button class="btn sm red" data-act="suppCompte" data-id="${m.id}" data-n="${esc(m.nom_rp)}">Supprimer</button></div>` : '<span class="mut">—</span>'}</td></tr>`).join('')}</tbody></table></div>`;
   },
   async journal() {
     const l = await api('activite');
@@ -325,6 +325,10 @@ const ACT = {
   rendresuivante: () => run(() => enregistrerCorrection(true, true)),
   retirer: () => run(async () => { if (confirm('Retirer le résultat ? Le candidat ne le verra plus.')) { await api(`copies/${c.id}/retirer-resultat`, 'POST'); route(); } }),
   compte: (b) => run(async () => { const g = document.querySelector(`.gradesel[data-id="${b.dataset.id}"]`); await api('comptes/' + b.dataset.id, 'PUT', { statut: b.dataset.s, role: b.dataset.s === 'actif' && g ? g.value : undefined }); toast('Compte mis à jour.'); await refreshMoi(); route(); }),
+  suppCompte: (b) => run(async () => {
+    if (!confirm(`Supprimer définitivement le compte de ${b.dataset.n} ?\n\nIl ne pourra plus se connecter. Ses cours, examens et corrections sont conservés (son nom reste affiché comme auteur).`)) return;
+    await api('comptes/' + b.dataset.id, 'DELETE'); toast('Compte supprimé.'); await refreshMoi(); route();
+  }),
   saveProfil: () => run(async () => { await api('moi', 'PUT', { nom_rp: $('#pn').value, mot_de_passe: $('#pm').value }); await refreshMoi(); toast('Profil enregistré.'); }),
   async logout() { await api('deconnexion', 'POST'); moi = null; boot(); },
 };

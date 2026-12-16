@@ -278,6 +278,17 @@ app.put('/api/comptes/:id', need('comptes'), h(async (req, res) => {
   await log(req, 'compte_modifie', `${cible.nom_rp} : ${statut || ''}${role ? ' → ' + nomGrade({ role }) : ''}`.trim());
   res.json({ ok: true });
 }));
+app.delete('/api/comptes/:id', need('comptes'), h(async (req, res) => {
+  const id = int(req.params.id);
+  if (!id || req.compte.id === id) return bad(res, 400, 'Tu ne peux pas supprimer ton propre compte.');
+  const cible = (await pool.query('SELECT role, nom_rp, username FROM exa_comptes WHERE id=$1', [id])).rows[0];
+  if (!cible) return bad(res, 404, 'Compte introuvable.');
+  if (niv(req.compte) <= (NIV[cible.role] || 0)) return bad(res, 403, 'Tu ne peux pas supprimer un compte de grade égal ou supérieur au tien.');
+  // Ses cours, examens et corrections restent (le nom de l'auteur est conservé) ; sa session cesse de fonctionner aussitôt.
+  await pool.query('DELETE FROM exa_comptes WHERE id=$1', [id]);
+  await log(req, 'compte_supprime', `${cible.nom_rp} (@${cible.username}, ${nomGrade(cible)})`);
+  res.json({ ok: true });
+}));
 app.get('/api/activite', need('journal'), h(async (req, res) => res.json((await pool.query('SELECT nom, action, detail, cree_le FROM exa_activite ORDER BY id DESC LIMIT 150')).rows)));
 
 /* ----- Copies ----- */
